@@ -50,6 +50,10 @@ export function extractSubredditName(link: string | null | undefined): string | 
     if (match && match[1]) {
       return match[1].trim().replace(/^r\//i, '');
     }
+    const bareMatch = cleanLink.match(/^\/?r\/([a-zA-Z0-9_]+)/i);
+    if (bareMatch && bareMatch[1]) {
+      return bareMatch[1].trim();
+    }
   } catch {
     return null;
   }

@@ -31,7 +31,7 @@ export default function SubredditPostStats({ initialData }: Props) {
   const [searchSubreddit, setSearchSubreddit] = useState<string>('');
   const [accountQuery, setAccountQuery] = useState<string>('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'approved' | 'submitted' | 'rejected'>('all');
-  const [taskTypeFilter, setTaskTypeFilter] = useState<'post' | 'all' | 'comment' | 'crosspost'>('post');
+  const [taskTypeFilter, setTaskTypeFilter] = useState<'post' | 'all' | 'comment' | 'crosspost' | 'upvote'>('post');
   const [dateFilter, setDateFilter] = useState<'all' | 'today' | '7d' | '30d'>('all');
   const [sortBy, setSortBy] = useState<'posts' | 'approved' | 'recent' | 'earnings' | 'name'>('posts');
   const [sortOrder, setSortOrder] = useState<'desc' | 'asc'>('desc');
@@ -175,16 +175,17 @@ export default function SubredditPostStats({ initialData }: Props) {
     </svg>
   );
 
-  // Filter individual claims according to current filters
-  const filteredClaims = useMemo(() => {
-    return data.allClaims.filter((claim) => {
-      // Subreddit Filter
-      if (selectedSubreddit !== 'all') {
-        if (claim.effective_subreddit.toLowerCase() !== selectedSubreddit.toLowerCase()) {
-          return false;
-        }
-      }
+  const getClaimAccountKey = (claim: SubredditPostClaim) =>
+    claim.reddit_account_id || (claim.user_id ? `unlinked-${claim.user_id}` : claim.reddit_username || 'unknown');
 
+  const registeredAccountIds = useMemo(
+    () => new Set((data.allAccounts || []).map(a => a.reddit_account_id)),
+    [data.allAccounts]
+  );
+
+  // Filter claims by all active criteria except subreddit (used for consistent subreddit chips + table)
+  const claimsWithoutSubredditFilter = useMemo(() => {
+    return data.allClaims.filter((claim) => {
       // Status Filter
       if (statusFilter !== 'all' && claim.status !== statusFilter) {
         return false;
@@ -193,6 +194,8 @@ export default function SubredditPostStats({ initialData }: Props) {
       // Task Type Filter
       if (taskTypeFilter === 'post') {
         if (claim.task_type !== 'post' && claim.task_type !== 'crosspost') return false;
+      } else if (taskTypeFilter === 'comment') {
+        if (claim.task_type !== 'comment' && claim.task_type !== 'comment_reply') return false;
       } else if (taskTypeFilter !== 'all') {
         if (claim.task_type !== taskTypeFilter) return false;
       }
@@ -217,7 +220,16 @@ export default function SubredditPostStats({ initialData }: Props) {
 
       return true;
     });
-  }, [data.allClaims, selectedSubreddit, statusFilter, taskTypeFilter, accountQuery, dateFilter]);
+  }, [data.allClaims, statusFilter, taskTypeFilter, accountQuery, dateFilter]);
+
+  // Filter individual claims according to current filters including subreddit
+  const filteredClaims = useMemo(() => {
+    if (selectedSubreddit === 'all') return claimsWithoutSubredditFilter;
+    const target = selectedSubreddit.toLowerCase();
+    return claimsWithoutSubredditFilter.filter(
+      (claim) => claim.effective_subreddit.toLowerCase() === target
+    );
+  }, [claimsWithoutSubredditFilter, selectedSubreddit]);
 
   // Global map of account tags from data
   const accountTagsGlobalMap = useMemo(() => {
@@ -245,13 +257,13 @@ export default function SubredditPostStats({ initialData }: Props) {
         map.set(sub, new Map());
       }
       const accMap = map.get(sub)!;
-      const accKey = claim.reddit_account_id || claim.reddit_username;
+      const accKey = getClaimAccountKey(claim);
 
       if (!accMap.has(accKey)) {
-        const assigned = accountTagsGlobalMap.get(claim.reddit_account_id || '') || [];
+        const assigned = claim.reddit_account_id ? (accountTagsGlobalMap.get(claim.reddit_account_id) || []) : [];
 
         accMap.set(accKey, {
-          reddit_account_id: claim.reddit_account_id || accKey,
+          reddit_account_id: accKey,
           reddit_username: claim.reddit_username,
           reddit_profile_link: claim.reddit_profile_link,
           reddit_karma: claim.reddit_karma,
@@ -395,10 +407,10 @@ export default function SubredditPostStats({ initialData }: Props) {
 
     // 2. Attach filtered claims to corresponding account
     for (const claim of filteredClaims) {
-      const accKey = claim.reddit_account_id || claim.reddit_username;
+      const accKey = getClaimAccountKey(claim);
       if (!map.has(accKey)) {
         map.set(accKey, {
-          reddit_account_id: claim.reddit_account_id || accKey,
+          reddit_account_id: accKey,
           reddit_username: claim.reddit_username,
           reddit_profile_link: claim.reddit_profile_link,
           reddit_karma: claim.reddit_karma,
@@ -438,7 +450,9 @@ export default function SubredditPostStats({ initialData }: Props) {
 
       accEntry.all_claims.push(claim);
 
-      let subObj = accEntry.subreddits.find(s => s.subreddit_name === claim.effective_subreddit);
+      let subObj = accEntry.subreddits.find(
+        s => s.subreddit_name.toLowerCase() === claim.effective_subreddit.toLowerCase()
+      );
       if (!subObj) {
         subObj = {
           subreddit_name: claim.effective_subreddit,
@@ -501,25 +515,36 @@ export default function SubredditPostStats({ initialData }: Props) {
     return list;
   }, [data.allAccounts, filteredClaims, accountTagsGlobalMap, customAccountTags, accountQuery, selectedSubreddit, sortBy, sortOrder]);
 
-  // List of all unique subreddits with total post count for quick chips
+  // List of all unique subreddits with matching post count for quick chips
   const subredditChips = useMemo(() => {
-    const counts: Record<string, number> = {};
-    for (const c of data.allClaims) {
-      counts[c.effective_subreddit] = (counts[c.effective_subreddit] || 0) + 1;
+    const countsByLower = new Map<string, { name: string; count: number }>();
+
+    for (const c of claimsWithoutSubredditFilter) {
+      const key = c.effective_subreddit.toLowerCase();
+      const existing = countsByLower.get(key);
+      if (existing) {
+        existing.count += 1;
+      } else {
+        countsByLower.set(key, { name: c.effective_subreddit, count: 1 });
+      }
     }
 
     // Combine with known subreddits so all registered tags appear
     for (const k of data.allKnownSubreddits) {
-      if (!counts[k.name]) counts[k.name] = 0;
+      const key = k.name.toLowerCase();
+      if (!countsByLower.has(key)) {
+        countsByLower.set(key, { name: k.name, count: 0 });
+      }
     }
 
-    return Object.entries(counts)
+    return Array.from(countsByLower.values())
+      .map(({ name, count }): [string, number] => [name, count])
       .filter(([sub]) => {
         if (!searchSubreddit.trim()) return true;
         return sub.toLowerCase().includes(searchSubreddit.trim().toLowerCase());
       })
       .sort((a, b) => b[1] - a[1]);
-  }, [data.allClaims, data.allKnownSubreddits, searchSubreddit]);
+  }, [claimsWithoutSubredditFilter, data.allKnownSubreddits, searchSubreddit]);
 
   // Export to CSV
   const exportToCsv = () => {
@@ -830,7 +855,7 @@ export default function SubredditPostStats({ initialData }: Props) {
                 background: selectedSubreddit === 'all' ? 'rgba(255,255,255,0.25)' : 'var(--bg-card)',
                 color: selectedSubreddit === 'all' ? '#ffffff' : 'var(--text-muted)'
               }}>
-                {data.totalStats.totalPosts}
+                {claimsWithoutSubredditFilter.length}
               </span>
             </button>
 
@@ -923,6 +948,7 @@ export default function SubredditPostStats({ initialData }: Props) {
               <option value="all">Type: All Task Types</option>
               <option value="comment">Type: Comments Only</option>
               <option value="crosspost">Type: Crossposts Only</option>
+              <option value="upvote">Type: Upvotes Only</option>
             </select>
 
             {/* Status Filter */}
@@ -1380,27 +1406,29 @@ export default function SubredditPostStats({ initialData }: Props) {
                               {/* Actions: Change Tags & Expand Posts */}
                               <td style={{ padding: '14px 18px', textAlign: 'center' }}>
                                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}>
-                                  <button
-                                    onClick={() => handleOpenTagModal(acc)}
-                                    style={{
-                                      display: 'inline-flex',
-                                      alignItems: 'center',
-                                      gap: '4px',
-                                      padding: '5px 9px',
-                                      borderRadius: '6px',
-                                      background: 'rgba(255, 69, 0, 0.1)',
-                                      color: '#ff4500',
-                                      border: '1px solid rgba(255, 69, 0, 0.3)',
-                                      fontSize: '12px',
-                                      fontWeight: 600,
-                                      cursor: 'pointer',
-                                      transition: 'all 0.15s ease'
-                                    }}
-                                    title="Change assigned subreddit tags"
-                                  >
-                                    <Tag size={12} />
-                                    <span>Tags ({acc.assigned_tags?.length || 0})</span>
-                                  </button>
+                                  {registeredAccountIds.has(acc.reddit_account_id) && (
+                                    <button
+                                      onClick={() => handleOpenTagModal(acc)}
+                                      style={{
+                                        display: 'inline-flex',
+                                        alignItems: 'center',
+                                        gap: '4px',
+                                        padding: '5px 9px',
+                                        borderRadius: '6px',
+                                        background: 'rgba(255, 69, 0, 0.1)',
+                                        color: '#ff4500',
+                                        border: '1px solid rgba(255, 69, 0, 0.3)',
+                                        fontSize: '12px',
+                                        fontWeight: 600,
+                                        cursor: 'pointer',
+                                        transition: 'all 0.15s ease'
+                                      }}
+                                      title="Change assigned subreddit tags"
+                                    >
+                                      <Tag size={12} />
+                                      <span>Tags ({acc.assigned_tags?.length || 0})</span>
+                                    </button>
+                                  )}
 
                                   <button
                                     onClick={() => toggleAccountExpand(rowKey)}
@@ -1719,33 +1747,35 @@ export default function SubredditPostStats({ initialData }: Props) {
                               {currentSubs.length === 0 ? (
                                 <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                                   <span style={{ fontSize: '11px', color: 'var(--text-muted)', fontStyle: 'italic' }}>
-                                    None assigned
+                                    {registeredAccountIds.has(acc.reddit_account_id) ? 'None assigned' : 'Deleted account'}
                                   </span>
-                                  <button
-                                    type="button"
-                                    onClick={() => handleOpenTagModal({
-                                      reddit_account_id: acc.reddit_account_id,
-                                      reddit_username: acc.reddit_username,
-                                      user_name: acc.user_name,
-                                      user_email: acc.user_email,
-                                      assigned_tags: assignedTags
-                                    })}
-                                    style={{
-                                      display: 'inline-flex',
-                                      alignItems: 'center',
-                                      gap: '3px',
-                                      padding: '2px 6px',
-                                      borderRadius: '4px',
-                                      background: 'rgba(255, 69, 0, 0.1)',
-                                      color: '#ff4500',
-                                      border: '1px solid rgba(255, 69, 0, 0.25)',
-                                      fontSize: '10px',
-                                      fontWeight: 600,
-                                      cursor: 'pointer'
-                                    }}
-                                  >
-                                    <Plus size={10} /> Assign
-                                  </button>
+                                  {registeredAccountIds.has(acc.reddit_account_id) && (
+                                    <button
+                                      type="button"
+                                      onClick={() => handleOpenTagModal({
+                                        reddit_account_id: acc.reddit_account_id,
+                                        reddit_username: acc.reddit_username,
+                                        user_name: acc.user_name,
+                                        user_email: acc.user_email,
+                                        assigned_tags: assignedTags
+                                      })}
+                                      style={{
+                                        display: 'inline-flex',
+                                        alignItems: 'center',
+                                        gap: '3px',
+                                        padding: '2px 6px',
+                                        borderRadius: '4px',
+                                        background: 'rgba(255, 69, 0, 0.1)',
+                                        color: '#ff4500',
+                                        border: '1px solid rgba(255, 69, 0, 0.25)',
+                                        fontSize: '10px',
+                                        fontWeight: 600,
+                                        cursor: 'pointer'
+                                      }}
+                                    >
+                                      <Plus size={10} /> Assign
+                                    </button>
+                                  )}
                                 </div>
                               ) : (
                                 <div style={{ display: 'flex', alignItems: 'center', gap: '5px', flexWrap: 'wrap' }}>

@@ -90,6 +90,53 @@ export interface SubredditPostStatsResponse {
   error?: string;
 }
 
+const BATCH_SIZE = 1000;
+
+/**
+ * Fetches all rows from a Supabase query in 1,000-row batches so PostgREST's
+ * default max-rows cap never silently truncates results.
+ */
+async function fetchAllRows<T>(
+  buildQuery: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: any }>
+): Promise<{ data: T[]; error: any }> {
+  const rows: T[] = [];
+  let from = 0;
+
+  while (true) {
+    const { data, error } = await buildQuery(from, from + BATCH_SIZE - 1);
+    if (error) {
+      return { data: rows, error };
+    }
+    if (!data || data.length === 0) {
+      break;
+    }
+
+    rows.push(...data);
+    if (data.length < BATCH_SIZE) {
+      break;
+    }
+    from += BATCH_SIZE;
+  }
+
+  return { data: rows, error: null };
+}
+
+/**
+ * Normalizes a subreddit name (strips leading r/, trims) and resolves it to
+ * a canonical casing so case differences in user-submitted URLs merge cleanly.
+ */
+function normalizeSubredditName(
+  rawName: string,
+  canonicalNames: Map<string, string>
+): string {
+  const clean = rawName.trim().replace(/^r\//i, '');
+  const key = clean.toLowerCase();
+  const existing = canonicalNames.get(key);
+  if (existing) return existing;
+  canonicalNames.set(key, clean);
+  return clean;
+}
+
 /**
  * Resolves the effective subreddit for a Reddit task claim:
  * 1. Assigned subreddit tag on task (if present)
@@ -97,21 +144,24 @@ export interface SubredditPostStatsResponse {
  * 3. Subreddit extracted from task post_link
  * 4. Fallback to "Open / Unassigned"
  */
-function resolveSubreddit(claim: any): { name: string; isTag: boolean } {
+function resolveSubreddit(
+  claim: any,
+  canonicalNames: Map<string, string>
+): { name: string; isTag: boolean } {
   const task = claim.tasks;
   const tag = task?.subreddits?.name;
   if (tag && typeof tag === 'string' && tag.trim()) {
-    return { name: tag.trim().replace(/^r\//i, ''), isTag: true };
+    return { name: normalizeSubredditName(tag, canonicalNames), isTag: true };
   }
 
   const fromUrl = extractSubredditName(claim.reddit_url);
   if (fromUrl) {
-    return { name: fromUrl, isTag: false };
+    return { name: normalizeSubredditName(fromUrl, canonicalNames), isTag: false };
   }
 
   const fromPostLink = extractSubredditName(task?.post_link);
   if (fromPostLink) {
-    return { name: fromPostLink, isTag: false };
+    return { name: normalizeSubredditName(fromPostLink, canonicalNames), isTag: false };
   }
 
   return { name: 'Open / Unassigned', isTag: false };
@@ -142,64 +192,80 @@ export async function getSubredditPostStats(): Promise<SubredditPostStatsRespons
   }
 
   try {
-    // 1. Fetch all registered subreddit tags
-    const { data: subredditsData } = await supabase
-      .from('subreddits')
-      .select('id, name')
-      .order('name', { ascending: true });
+    // 1. Fetch all registered subreddit tags (paginated)
+    const { data: subredditsData } = await fetchAllRows<any>((from, to) =>
+      supabase
+        .from('subreddits')
+        .select('id, name')
+        .order('name', { ascending: true })
+        .order('id', { ascending: true })
+        .range(from, to)
+    );
 
-    const allKnownSubreddits = (subredditsData || []).map((s: any) => ({
-      id: s.id,
-      name: s.name,
-    }));
+    const canonicalSubredditNames = new Map<string, string>();
+    const allKnownSubreddits = subredditsData.map((s: any) => {
+      const cleanName = normalizeSubredditName(String(s.name || ''), canonicalSubredditNames);
+      return {
+        id: s.id,
+        name: cleanName,
+      };
+    });
 
-    // 2. Fetch all Reddit task claims with associated task, user, and reddit account data
-    const { data: claimsData, error: claimsError } = await supabase
-      .from('task_claims')
-      .select(`
-        id,
-        status,
-        reddit_url,
-        screenshot_url,
-        claimed_at,
-        submitted_at,
-        bonus_amount,
-        admin_notes,
-        reddit_account_id,
-        user_id,
-        tasks!inner(
+    // 2. Fetch all submitted/reviewed Reddit task claims across all pages
+    const { data: claimsData, error: claimsError } = await fetchAllRows<any>((from, to) =>
+      supabase
+        .from('task_claims')
+        .select(`
           id,
-          title,
-          platform,
-          task_type,
-          payment_amount,
-          subreddit_id,
-          post_link,
-          subreddits:subreddit_id(id, name)
-        ),
-        reddit_accounts:reddit_account_id(
-          id,
-          reddit_profile_link,
-          reddit_karma,
-          status
-        ),
-        users:user_id(
-          id,
-          full_name,
-          email
-        )
-      `)
-      .or('platform.eq.reddit,platform.is.null', { foreignTable: 'tasks' })
-      .order('submitted_at', { ascending: false, nullsFirst: false })
-      .limit(5000);
+          status,
+          reddit_url,
+          screenshot_url,
+          claimed_at,
+          submitted_at,
+          bonus_amount,
+          admin_notes,
+          reddit_account_id,
+          user_id,
+          tasks!inner(
+            id,
+            title,
+            platform,
+            task_type,
+            payment_amount,
+            subreddit_id,
+            post_link,
+            subreddits:subreddit_id(id, name)
+          ),
+          reddit_accounts:reddit_account_id(
+            id,
+            reddit_profile_link,
+            reddit_karma,
+            status
+          ),
+          users:user_id(
+            id,
+            full_name,
+            email
+          )
+        `)
+        .in('status', ['submitted', 'approved', 'rejected'])
+        .or('platform.eq.reddit,platform.is.null', { referencedTable: 'tasks' })
+        .order('id', { ascending: true })
+        .range(from, to)
+    );
 
-    // 2b. Fetch all assigned account tags from reddit_account_subreddits
-    const { data: accTagsData } = await supabase
-      .from('reddit_account_subreddits')
-      .select('reddit_account_id, subreddit_id, subreddits(id, name)');
+    // 2b. Fetch all assigned account tags from reddit_account_subreddits (paginated)
+    const { data: accTagsData } = await fetchAllRows<any>((from, to) =>
+      supabase
+        .from('reddit_account_subreddits')
+        .select('reddit_account_id, subreddit_id, subreddits(id, name)')
+        .order('reddit_account_id', { ascending: true })
+        .order('subreddit_id', { ascending: true })
+        .range(from, to)
+    );
 
     const accountTagsMap = new Map<string, { id: string; name: string }[]>();
-    (accTagsData || []).forEach((row: any) => {
+    accTagsData.forEach((row: any) => {
       const accId = row.reddit_account_id;
       if (!accId) return;
       if (!accountTagsMap.has(accId)) {
@@ -208,29 +274,33 @@ export async function getSubredditPostStats(): Promise<SubredditPostStatsRespons
       if (row.subreddits?.id && row.subreddits?.name) {
         accountTagsMap.get(accId)!.push({
           id: row.subreddits.id,
-          name: row.subreddits.name,
+          name: normalizeSubredditName(row.subreddits.name, canonicalSubredditNames),
         });
       }
     });
 
-    // 2c. Fetch all registered Reddit accounts and their users
-    const { data: allAccountsData } = await supabase
-      .from('reddit_accounts')
-      .select(`
-        id,
-        reddit_profile_link,
-        reddit_karma,
-        status,
-        user_id,
-        users:user_id(
+    // 2c. Fetch all registered Reddit accounts and their users (paginated)
+    const { data: allAccountsData } = await fetchAllRows<any>((from, to) =>
+      supabase
+        .from('reddit_accounts')
+        .select(`
           id,
-          full_name,
-          email
-        )
-      `)
-      .order('created_at', { ascending: false });
+          reddit_profile_link,
+          reddit_karma,
+          status,
+          user_id,
+          users:user_id(
+            id,
+            full_name,
+            email
+          )
+        `)
+        .order('created_at', { ascending: false })
+        .order('id', { ascending: true })
+        .range(from, to)
+    );
 
-    const allAccounts: RegisteredAccountItem[] = (allAccountsData || []).map((ra: any) => {
+    const allAccounts: RegisteredAccountItem[] = allAccountsData.map((ra: any) => {
       const u = ra.users || {};
       const username = ra.reddit_profile_link
         ? getRedditUsername(ra.reddit_profile_link)
@@ -270,16 +340,20 @@ export async function getSubredditPostStats(): Promise<SubredditPostStatsRespons
       };
     }
 
-    // 3. Transform claims into typed items
-    const parsedClaims: SubredditPostClaim[] = (claimsData || []).map((item: any) => {
+    // 3. Transform claims into typed items and sort newest first
+    const parsedClaims: SubredditPostClaim[] = claimsData.map((item: any) => {
       const task = item.tasks || {};
       const ra = item.reddit_accounts || {};
       const u = item.users || {};
-      const resolved = resolveSubreddit(item);
+      const resolved = resolveSubreddit(item, canonicalSubredditNames);
 
       const username = ra.reddit_profile_link
         ? getRedditUsername(ra.reddit_profile_link)
-        : 'Unknown u/' + (item.reddit_account_id ? item.reddit_account_id.slice(0, 6) : 'anon');
+        : item.reddit_account_id
+          ? 'Unknown u/' + item.reddit_account_id.slice(0, 6)
+          : u.full_name
+            ? `${u.full_name} (Deleted Account)`
+            : 'Deleted Account';
 
       const payment = Number(task.payment_amount) || 0;
       const bonus = Number(item.bonus_amount) || 0;
@@ -312,6 +386,12 @@ export async function getSubredditPostStats(): Promise<SubredditPostStatsRespons
       };
     });
 
+    parsedClaims.sort((a, b) => {
+      const tA = new Date(a.submitted_at || a.claimed_at || 0).getTime();
+      const tB = new Date(b.submitted_at || b.claimed_at || 0).getTime();
+      return tB - tA;
+    });
+
     // 4. Aggregate by Subreddit -> Reddit Account
     const subredditMap = new Map<string, { isTag: boolean; accountMap: Map<string, SubredditAccountStat> }>();
 
@@ -328,14 +408,14 @@ export async function getSubredditPostStats(): Promise<SubredditPostStatsRespons
       }
 
       const subEntry = subredditMap.get(subName)!;
-      // Account key: use reddit_account_id if present, fallback to username
-      const accKey = claim.reddit_account_id || claim.reddit_username || 'unknown';
+      // Account key: use reddit_account_id if present, otherwise scope per user so deleted accounts don't merge across users
+      const accKey = claim.reddit_account_id || (claim.user_id ? `unlinked-${claim.user_id}` : claim.reddit_username || 'unknown');
 
       if (!subEntry.accountMap.has(accKey)) {
         const assigned = claim.reddit_account_id ? (accountTagsMap.get(claim.reddit_account_id) || []) : [];
 
         subEntry.accountMap.set(accKey, {
-          reddit_account_id: claim.reddit_account_id || accKey,
+          reddit_account_id: accKey,
           reddit_username: claim.reddit_username,
           reddit_profile_link: claim.reddit_profile_link,
           reddit_karma: claim.reddit_karma,
