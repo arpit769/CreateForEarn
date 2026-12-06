@@ -4,6 +4,7 @@ import { createClient } from '@/utils/supabase/server'
 import { revalidatePath } from 'next/cache'
 import { getCurrentUserProfileSlim } from './users'
 import { ClientTaskRates, DEFAULT_TASK_RATES } from '@/types/task-rates'
+import { parseStructuredInstructions } from '@/utils/instructions'
 
 // ============================================================================
 // CLIENT: Submit a new campaign for admin review
@@ -608,12 +609,24 @@ export async function approveCampaignAndCreateTasks(
   }
   const mappedTaskType = taskTypeMap[campaign.task_type] || campaign.task_type
 
+  // Parse structured metadata from client campaign instructions
+  const parsedInstructions = parseStructuredInstructions(campaign.instructions)
+
   // Determine content mode for post tasks if specified in instructions (default to valid enum 'text')
   let postContentMode = 'text'
+  const formatLower = (parsedInstructions.postFormat || '').toLowerCase()
   const instLower = (campaign.instructions || '').toLowerCase()
-  if (instLower.includes('[post type: text]')) postContentMode = 'text'
-  else if (instLower.includes('[post type: image]') || instLower.includes('[attached media:') || instLower.includes('[image url:')) postContentMode = 'image'
-  else if (instLower.includes('[post type: video]')) postContentMode = 'video'
+  if (formatLower === 'video' || instLower.includes('[post type: video]')) {
+    postContentMode = 'video'
+  } else if (
+    formatLower === 'image' ||
+    instLower.includes('[post type: image]') ||
+    parsedInstructions.mediaUrls.length > 0
+  ) {
+    postContentMode = 'image'
+  } else if (formatLower === 'text' || instLower.includes('[post type: text]')) {
+    postContentMode = 'text'
+  }
 
   // 3. Get next client task sequence (C1, C2, C3, ...)
   const nextClientSeq = await getNextClientTaskSeq()
@@ -679,17 +692,30 @@ export async function approveCampaignAndCreateTasks(
   const defaultDueDate = new Date()
   defaultDueDate.setDate(defaultDueDate.getDate() + 7)
 
-  // Extract media URL from instructions if present
-  let extractedMedia: string | null = null;
-  const mediaMatch = campaign.instructions?.match(/\[(?:Attached Media|Image URL|Media):\s*([^\]]+)\]/i);
-  if (mediaMatch && mediaMatch[1]) {
-    extractedMedia = mediaMatch[1].trim();
-  }
-
-  // Clean instructions for workers: remove raw [Attached Media: ...] tag since image_url is already populated
-  const cleanInstructions = campaign.instructions
-    ? campaign.instructions.replace(/\[(?:Attached Media|Image URL|Media):\s*[^\]]+\]/gi, '').trim()
+  // Extract media URLs and client-provided content copy into dedicated task columns
+  const extractedMedia = parsedInstructions.mediaUrls.length > 0
+    ? parsedInstructions.mediaUrls.join(', ')
     : null;
+
+  const extractedContentBody = mappedTaskType === 'crosspost'
+    ? (parsedInstructions.destination || parsedInstructions.contentCopy || null)
+    : (parsedInstructions.contentCopy || null);
+
+  // Build clean worker instructions without raw [Attached Media: ...] or [Post / Content Copy: ...] dumps
+  const instructionParts: string[] = [];
+  if (parsedInstructions.postFormat) {
+    instructionParts.push(`[Post Format: ${parsedInstructions.postFormat}]`);
+  }
+  if (parsedInstructions.contentSource) {
+    instructionParts.push(`[Content Source: ${parsedInstructions.contentSource}]`);
+  }
+  if (parsedInstructions.destination && mappedTaskType !== 'crosspost') {
+    instructionParts.push(`[Destination Subreddit / Link: ${parsedInstructions.destination}]`);
+  }
+  if (parsedInstructions.notes) {
+    instructionParts.push(parsedInstructions.notes);
+  }
+  const cleanInstructions = instructionParts.length > 0 ? instructionParts.join('\n') : null;
 
   if (isSlotBased) {
     // Action tasks (like, follow, share, etc.) operate with multiple worker slots on one target post/profile
@@ -707,6 +733,7 @@ export async function approveCampaignAndCreateTasks(
       subreddit_id: taskSubredditId,
       post_link: campaign.target_url || null,
       instructions: workerInstructions,
+      content_body: extractedContentBody,
       image_url: extractedMedia || null,
       payment_amount: paymentPerTask,
       max_claims: campaign.task_count,
@@ -726,7 +753,7 @@ export async function approveCampaignAndCreateTasks(
         : `Complete this ${campaign.task_type} task for the campaign "${campaign.name}"\n[Client Task ID: ${clientCustomId}]`;
 
       taskInserts.push({
-        title: `${campaign.name} (#${i + 1})`,
+        title: campaign.task_count > 1 ? `${campaign.name} (#${i + 1})` : campaign.name,
         task_type: mappedTaskType,
         task_category: 'standard',
         content_mode: mappedTaskType === 'post' ? postContentMode : 'provided',
@@ -734,6 +761,7 @@ export async function approveCampaignAndCreateTasks(
         subreddit_id: taskSubredditId,
         post_link: campaign.target_url || null,
         instructions: workerInstructions,
+        content_body: extractedContentBody,
         image_url: extractedMedia || null,
         payment_amount: paymentPerTask,
         max_claims: 1,

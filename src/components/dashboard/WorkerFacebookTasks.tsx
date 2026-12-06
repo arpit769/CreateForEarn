@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { FacebookIcon } from '@/utils/facebook';
+import { getCleanInstructionPreview } from '@/utils/instructions';
 
 const getFacebookTypeIcon = (type: string) => {
   switch (type) {
@@ -282,7 +283,7 @@ export default function WorkerFacebookTasks({
                     marginBottom: '16px',
                     display: '-webkit-box', WebkitLineClamp: 3, WebkitBoxOrient: 'vertical', overflow: 'hidden'
                   }}>
-                    {task.instructions}
+                    {getCleanInstructionPreview(task.instructions, task.content_body)}
                   </p>
                 )}
               </div>

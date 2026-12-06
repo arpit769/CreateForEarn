@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { InstagramIcon } from '@/utils/instagram';
+import { getCleanInstructionPreview } from '@/utils/instructions';
 
 const getInstagramTypeIcon = (type: string) => {
   switch (type) {
@@ -262,7 +263,7 @@ export default function WorkerInstagramTasks({
                       marginBottom: '12px', display: '-webkit-box', WebkitLineClamp: 2,
                       WebkitBoxOrient: 'vertical', overflow: 'hidden'
                     }}>
-                      {task.instructions}
+                      {getCleanInstructionPreview(task.instructions, task.content_body)}
                     </p>
                   )}
                 </div>

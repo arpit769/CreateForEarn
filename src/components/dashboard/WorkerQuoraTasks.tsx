@@ -10,6 +10,7 @@ import {
   Share2, ThumbsUp, CheckCircle2, ArrowRight
 } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
+import { getCleanInstructionPreview } from '@/utils/instructions';
 
 const getQuoraTypeIcon = (type: string) => {
   switch (type) {
@@ -254,7 +255,7 @@ export default function WorkerQuoraTasks({
                       marginBottom: '12px', display: '-webkit-box', WebkitLineClamp: 2,
                       WebkitBoxOrient: 'vertical', overflow: 'hidden'
                     }}>
-                      {task.instructions}
+                      {getCleanInstructionPreview(task.instructions, task.content_body)}
                     </p>
                   )}
                 </div>

@@ -12,6 +12,8 @@ import { getRedditUsername } from '@/utils/reddit';
 import { parseMediaItems } from '@/utils/media';
 import { parseCommentItems, isMultiCommentTask, getAssignedCommentText } from '@/utils/comments';
 import { FacebookIcon } from '@/utils/facebook';
+import { StructuredInstructionsBlock } from '@/components/common/StructuredInstructionsBlock';
+import { parseStructuredInstructions } from '@/utils/instructions';
 
 export default function SubmissionsTable({ 
   initialSubmissions, 
@@ -689,33 +691,24 @@ export default function SubmissionsTable({
                 </div>
               )}
               
-              {task.instructions && (
-                <div>
-                  <span style={{ color: 'var(--text-secondary)', fontWeight: 500, display: 'block', marginBottom: '4px' }}>Instructions:</span>
-                  <div style={{ background: 'rgba(0,0,0,0.2)', padding: '10px', borderRadius: '6px', color: 'var(--text-primary)', whiteSpace: 'pre-wrap', lineHeight: '1.4' }}>
-                    {task.instructions}
-                  </div>
-                </div>
-              )}
-              
-              {task.content_body && (() => {
+              {(task.instructions || task.content_body) && (() => {
+                const parsed = parseStructuredInstructions(task.instructions, task.content_body);
                 const isComment = task.task_type === 'comment' || task.task_type === 'comment_reply';
                 const isMulti = isComment && isMultiCommentTask(task);
-                const assignedText = isComment
-                  ? getAssignedCommentText(task.content_body, claim.assigned_comment_index)
-                  : task.content_body;
+                const rawBody = parsed.effectiveContentCopy;
+                const assignedText = rawBody
+                  ? (isComment ? getAssignedCommentText(rawBody, claim.assigned_comment_index) : rawBody)
+                  : null;
+                const contentLabel = isComment
+                  ? (isMulti ? `Assigned Comment (Variation #${(claim.assigned_comment_index ?? 0) + 1})` : 'Comment Content')
+                  : 'Post Body Content';
 
                 return (
-                  <div>
-                    <span style={{ color: 'var(--text-secondary)', fontWeight: 500, display: 'block', marginBottom: '4px' }}>
-                      {isComment
-                        ? (isMulti ? `Assigned Comment (Variation #${(claim.assigned_comment_index ?? 0) + 1}):` : 'Comment Content:')
-                        : 'Post Body Content:'}
-                    </span>
-                    <div style={{ background: 'rgba(0,0,0,0.2)', padding: '10px', borderRadius: '6px', color: 'var(--text-primary)', whiteSpace: 'pre-wrap', lineHeight: '1.4', fontFamily: 'monospace' }}>
-                      {assignedText}
-                    </div>
-                  </div>
+                  <StructuredInstructionsBlock
+                    instructions={task.instructions}
+                    contentBody={assignedText}
+                    contentLabel={contentLabel}
+                  />
                 );
               })()}
               

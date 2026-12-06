@@ -16,6 +16,8 @@ import {
   formatLinkedInHandle 
 } from '@/utils/linkedin';
 import { parseMediaItems } from '@/utils/media';
+import { getCleanInstructionPreview } from '@/utils/instructions';
+import { StructuredInstructionsBlock } from '@/components/common/StructuredInstructionsBlock';
 
 const getLinkedInTypeIcon = (type: string) => {
   switch (type) {
@@ -301,7 +303,7 @@ export default function WorkerLinkedInTasks({
                       WebkitBoxOrient: 'vertical',
                       overflow: 'hidden'
                     }}>
-                      {task.instructions}
+                      {getCleanInstructionPreview(task.instructions, task.content_body)}
                     </p>
                   )}
 
@@ -450,36 +452,14 @@ export default function WorkerLinkedInTasks({
               </div>
             )}
 
-            {/* Provided Content / Copy */}
-            {selectedTask.content_body && (
-              <div style={{ background: 'var(--bg-card)', padding: '12px 16px', borderRadius: '10px', border: '1px solid var(--border-subtle)' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
-                  <span style={{ fontSize: '11px', color: 'var(--text-muted)', fontWeight: 600, textTransform: 'uppercase' }}>
-                    Required Post / Comment Content
-                  </span>
-                  <button
-                    onClick={() => handleCopy(selectedTask.content_body, 'content')}
-                    style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '4px', fontSize: '11px' }}
-                  >
-                    {copiedField === 'content' ? <Check size={12} color="#22c55e" /> : <Copy size={12} />} Copy
-                  </button>
-                </div>
-                <p style={{ fontSize: '13px', color: 'var(--text-primary)', whiteSpace: 'pre-wrap', lineHeight: 1.5 }}>
-                  {selectedTask.content_body}
-                </p>
-              </div>
-            )}
-
-            {/* Instructions */}
-            {selectedTask.instructions && (
-              <div>
-                <div style={{ fontSize: '12px', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '4px' }}>
-                  Worker Instructions
-                </div>
-                <p style={{ fontSize: '13px', color: 'var(--text-muted)', lineHeight: 1.5, whiteSpace: 'pre-wrap' }}>
-                  {selectedTask.instructions}
-                </p>
-              </div>
+            {/* Provided Content / Copy & Structured Instructions */}
+            {(selectedTask.content_body || selectedTask.instructions) && (
+              <StructuredInstructionsBlock
+                instructions={selectedTask.instructions}
+                contentBody={selectedTask.content_body}
+                contentLabel="Required Post / Comment Content"
+                accentColor="#0A66C2"
+              />
             )}
 
             {/* Attached Media Previews */}

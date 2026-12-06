@@ -13,6 +13,7 @@ import {
 import { useSearchParams } from 'next/navigation';
 import { parseMediaItems, downloadMediaAsset } from '@/utils/media';
 import { parseCommentItems, isMultiCommentTask, getAssignedCommentText } from '@/utils/comments';
+import { parseStructuredInstructions } from '@/utils/instructions';
 
 function ClaimTimer({ claimedAt, status, fullBanner = false }: { claimedAt: string; status: string; fullBanner?: boolean }) {
   const [timeLeft, setTimeLeft] = useState<{ minutes: number; seconds: number; isExpired: boolean; text: string }>({
@@ -429,10 +430,11 @@ export default function WorkerMyTasks({ initialClaims, isKarmaFarm = false }: { 
   };
 
   const getInstructions = (task: any) => {
-    if (task.task_type === 'post' && (!task.content_body && !task.image_url && !task.post_link)) {
+    const parsed = parseStructuredInstructions(task.instructions, task.content_body);
+    if (task.task_type === 'post' && (!parsed.effectiveContentCopy && !task.image_url && !task.post_link)) {
       return 'User will use their own content';
     }
-    return task.instructions || 'No special instructions.';
+    return parsed.notes || parsed.effectiveContentCopy || 'No special instructions.';
   };
 
   return (
@@ -1045,6 +1047,7 @@ export default function WorkerMyTasks({ initialClaims, isKarmaFarm = false }: { 
       <AnimatePresence>
         {selectedClaim && !isClaimExpired(selectedClaim) && (() => {
           const task = selectedClaim.tasks;
+          const parsedTask = parseStructuredInstructions(task.instructions, task.content_body);
           const status = getStatusDisplay(selectedClaim.status);
           const isPendingSubmit = selectedClaim.status === 'claimed';
           const inputValues = formData[selectedClaim.id] || { reddit_url: selectedClaim.reddit_url ?? '', screenshot_url: selectedClaim.screenshot_url ?? '' };
@@ -1284,11 +1287,23 @@ export default function WorkerMyTasks({ initialClaims, isKarmaFarm = false }: { 
                       </span>
                       <span style={{
                         padding: '6px 14px', borderRadius: '8px', fontSize: '13px', fontWeight: 600,
-                        background: task.title?.startsWith('User-Generated') ? 'rgba(59, 130, 246, 0.1)' : 'rgba(255, 255, 255, 0.05)', 
-                        color: task.title?.startsWith('User-Generated') ? 'var(--accent-blue)' : 'var(--text-secondary)',
+                        background: (task.title?.startsWith('User-Generated') || parsedTask.isUgc)
+                          ? 'rgba(59, 130, 246, 0.1)'
+                          : parsedTask.isClientProvided
+                          ? 'rgba(16, 185, 129, 0.1)'
+                          : 'rgba(255, 255, 255, 0.05)',
+                        color: (task.title?.startsWith('User-Generated') || parsedTask.isUgc)
+                          ? 'var(--accent-blue)'
+                          : parsedTask.isClientProvided
+                          ? '#10b981'
+                          : 'var(--text-secondary)',
                         border: '1px solid var(--border-subtle)'
                       }}>
-                        {task.title?.startsWith('User-Generated') ? 'User Generated' : 'Admin Given'}
+                        {(task.title?.startsWith('User-Generated') || parsedTask.isUgc)
+                          ? 'User Generated'
+                          : parsedTask.isClientProvided
+                          ? 'Client Provided'
+                          : 'Admin Given'}
                       </span>
                       <span style={{ fontWeight: 700, color: '#10b981', marginLeft: 'auto' }}>
                         Payout: ${(task.payment_amount + (Number(selectedClaim.bonus_amount) || 0)).toFixed(2)}
@@ -1310,15 +1325,43 @@ export default function WorkerMyTasks({ initialClaims, isKarmaFarm = false }: { 
                   <div style={{ 
                     background: 'var(--bg-default)', padding: '20px', borderRadius: '14px', 
                     fontSize: '14px', color: 'var(--text-secondary)', lineHeight: '1.6',
-                    border: '1px solid var(--border-subtle)'
+                    border: '1px solid var(--border-subtle)',
+                    display: 'flex', flexDirection: 'column', gap: '10px'
                   }}>
-                    <p style={{ fontWeight: 700, marginBottom: '6px', color: 'var(--text-primary)', fontSize: '13px', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Instructions</p>
-                    {getInstructions(task)}
-
+                    {(parsedTask.postFormat || parsedTask.contentSource) && (
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+                        {parsedTask.postFormat && (
+                          <span style={{
+                            fontSize: '11px', fontWeight: 600, padding: '3px 9px', borderRadius: '6px',
+                            background: 'rgba(168, 85, 247, 0.1)', color: '#a855f7',
+                            border: '1px solid rgba(168, 85, 247, 0.25)', textTransform: 'capitalize'
+                          }}>
+                            Format: {parsedTask.postFormat}
+                          </span>
+                        )}
+                        {parsedTask.contentSource && (
+                          <span style={{
+                            fontSize: '11px', fontWeight: 600, padding: '3px 9px', borderRadius: '6px',
+                            background: 'rgba(16, 185, 129, 0.1)', color: '#10b981',
+                            border: '1px solid rgba(16, 185, 129, 0.25)'
+                          }}>
+                            Source: {parsedTask.contentSource}
+                          </span>
+                        )}
+                      </div>
+                    )}
+                    <div>
+                      <p style={{ fontWeight: 700, marginBottom: '6px', color: 'var(--text-primary)', fontSize: '13px', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Instructions</p>
+                      <div style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word', lineHeight: '1.6' }}>
+                        {task.task_type === 'post' && !parsedTask.effectiveContentCopy && !task.image_url && !task.post_link
+                          ? 'User will use their own content'
+                          : (parsedTask.notes || 'Follow the required content details below and submit your proof.')}
+                      </div>
+                    </div>
                   </div>
 
                   {/* Content Details */}
-                  {(task.title || task.flair || task.content_body || task.image_url || task.post_link || task.subreddits?.name) && (
+                  {(task.title || task.flair || parsedTask.effectiveContentCopy || parsedTask.destination || task.image_url || task.post_link || task.subreddits?.name) && (
                     <div style={{ padding: '20px', borderRadius: '14px', border: '1px solid var(--border-subtle)', background: 'rgba(0,0,0,0.02)' }}>
                       <h4 style={{ fontSize: '14px', fontWeight: 700, color: 'var(--text-primary)', marginBottom: '16px', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Required Content Details</h4>
                       
@@ -1436,7 +1479,7 @@ export default function WorkerMyTasks({ initialClaims, isKarmaFarm = false }: { 
 
                       {/* Crosspost Destination Subreddit Link */}
                       {task.task_type === 'crosspost' && (() => {
-                        const destUrl = task.content_body || (task.subreddits?.name ? `https://www.reddit.com/r/${task.subreddits.name}` : 'https://www.reddit.com');
+                        const destUrl = parsedTask.effectiveContentCopy || parsedTask.destination || (task.subreddits?.name ? `https://www.reddit.com/r/${task.subreddits.name}` : 'https://www.reddit.com');
                         return (
                           <div style={{ marginBottom: '18px', background: 'rgba(168, 85, 247, 0.05)', border: '1px solid rgba(168, 85, 247, 0.25)', borderRadius: '10px', padding: '14px' }}>
                             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
@@ -1515,32 +1558,47 @@ export default function WorkerMyTasks({ initialClaims, isKarmaFarm = false }: { 
                       )}
                       
                       {/* Text Content (Only for non-crosspost tasks) */}
-                      {task.content_body && task.task_type !== 'crosspost' && (() => {
+                      {parsedTask.effectiveContentCopy && task.task_type !== 'crosspost' && (() => {
                         const isComment = task.task_type === 'comment' || task.task_type === 'comment_reply';
                         const isAnswer = task.task_type === 'answer';
                         const isMulti = isComment && isMultiCommentTask(task);
+                        const rawBody = parsedTask.effectiveContentCopy!;
                         const assignedText = isComment
-                          ? getAssignedCommentText(task.content_body, selectedClaim.assigned_comment_index)
-                          : task.content_body;
+                          ? getAssignedCommentText(rawBody, selectedClaim.assigned_comment_index)
+                          : rawBody;
 
                         return (
                           <div style={{ marginBottom: task.image_url ? '16px' : '0' }}>
-                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px', gap: '8px' }}>
                               <span style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-secondary)' }}>
-                                {isAnswer ? '✍️ Answer Content / Instructions:' : isComment ? (isMulti ? `💬 Your Assigned Comment (Variation #${(selectedClaim.assigned_comment_index ?? 0) + 1}):` : '💬 Your Assigned Comment:') : '📝 Post Body Text:'}
+                                {isAnswer ? '✍️ Answer Content / Copy:' : isComment ? (isMulti ? `💬 Your Assigned Comment (Variation #${(selectedClaim.assigned_comment_index ?? 0) + 1}):` : '💬 Your Assigned Comment:') : '📝 Post Body / Content Copy:'}
                               </span>
                               <button
                                 type="button"
                                 onClick={() => copyToClipboard(assignedText, 'modal_body')}
-                                style={{ display: 'flex', alignItems: 'center', gap: '4px', background: 'transparent', border: 'none', color: copiedField === 'modal_body' ? '#10b981' : 'var(--accent-blue)', fontSize: '12px', cursor: 'pointer', fontWeight: 600 }}
+                                style={{
+                                  display: 'inline-flex', alignItems: 'center', gap: '5px',
+                                  background: copiedField === 'modal_body' ? 'rgba(16, 185, 129, 0.12)' : 'var(--bg-elevated)',
+                                  border: `1px solid ${copiedField === 'modal_body' ? 'rgba(16, 185, 129, 0.35)' : 'var(--border-subtle)'}`,
+                                  borderRadius: '6px', padding: '4px 10px',
+                                  color: copiedField === 'modal_body' ? '#10b981' : 'var(--accent-blue)',
+                                  fontSize: '12px', cursor: 'pointer', fontWeight: 600
+                                }}
                               >
                                 {copiedField === 'modal_body' ? <Check size={13} /> : <Copy size={13} />}
                                 {copiedField === 'modal_body' ? 'Copied' : 'Copy Text'}
                               </button>
                             </div>
-                            <p style={{ fontSize: '14px', color: 'var(--text-primary)', whiteSpace: 'pre-wrap', background: isAnswer ? 'rgba(185, 43, 39, 0.05)' : isComment ? 'rgba(59, 130, 246, 0.05)' : 'var(--bg-default)', padding: '12px 16px', borderRadius: '8px', border: isAnswer ? '1px solid rgba(185, 43, 39, 0.2)' : isComment ? '1px solid rgba(59, 130, 246, 0.2)' : '1px solid var(--border-subtle)', fontFamily: 'monospace', margin: 0 }}>
+                            <div style={{
+                              fontSize: '14px', color: 'var(--text-primary)', whiteSpace: 'pre-wrap', wordBreak: 'break-word',
+                              lineHeight: '1.6',
+                              background: isAnswer ? 'rgba(185, 43, 39, 0.05)' : isComment ? 'rgba(59, 130, 246, 0.05)' : 'var(--bg-default)',
+                              padding: '14px 16px', borderRadius: '10px',
+                              border: isAnswer ? '1px solid rgba(185, 43, 39, 0.2)' : isComment ? '1px solid rgba(59, 130, 246, 0.2)' : '1px solid var(--border-subtle)',
+                              margin: 0
+                            }}>
                               {assignedText}
-                            </p>
+                            </div>
                           </div>
                         );
                       })()}

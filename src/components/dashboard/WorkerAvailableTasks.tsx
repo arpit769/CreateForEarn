@@ -7,6 +7,7 @@ import { PlusCircle, Search, Clock, DollarSign, Image as ImageIcon, MessageSquar
 import { useRouter, useSearchParams } from 'next/navigation';
 import { parseMediaItems } from '@/utils/media';
 import { isMultiCommentTask } from '@/utils/comments';
+import { parseStructuredInstructions } from '@/utils/instructions';
 
 function CooldownBanner({ nextAvailableAt, title, description, accentColor = '#ef4444' }: { nextAvailableAt: string, title: string, description: string, accentColor?: string }) {
   const [timeLeft, setTimeLeft] = useState<string>('');
@@ -136,10 +137,11 @@ export default function WorkerAvailableTasks({
 
 
   const getInstructions = (t: any) => {
-    if (t.task_type === 'post' && (!t.content_body && !t.image_url && !t.post_link)) {
+    const parsed = parseStructuredInstructions(t.instructions, t.content_body);
+    if (t.task_type === 'post' && (!parsed.effectiveContentCopy && !t.image_url && !t.post_link)) {
       return 'User will use their own content';
     }
-    return t.instructions || 'No special instructions.';
+    return parsed.notes || parsed.effectiveContentCopy || 'No special instructions.';
   };
 
   const [selectedType, setSelectedType] = useState<string>('all');

@@ -11,6 +11,9 @@ import {
 import { getAllCampaignsForAdmin, approveCampaignAndCreateTasks, rejectCampaign } from '@/actions/campaigns';
 import { getSubreddits } from '@/actions/users';
 import { PlatformLogo } from '@/components/common/PlatformLogo';
+import { CopyButton } from '@/components/common/CopyButton';
+import { StructuredInstructionsBlock } from '@/components/common/StructuredInstructionsBlock';
+import { parseStructuredInstructions } from '@/utils/instructions';
 
 type PlatformKey = 'reddit' | 'youtube' | 'x' | 'instagram' | 'linkedin' | 'quora';
 type TaskActionKey = 
@@ -99,60 +102,6 @@ function getCleanDomain(rawUrl?: string): string {
   }
 }
 
-function parseInstructions(rawInstructions?: string) {
-  if (!rawInstructions) return { postFormat: null, contentSource: null, contentCopy: null, destination: null, notes: null, mediaUrls: [] };
-
-  // 1. Extract Media URLs
-  const mediaMatch = rawInstructions.match(/\[(?:Attached Media|Image URL|Media):\s*([^\]]+)\]/i);
-  const mediaUrls = mediaMatch?.[1]?.split(',').map(s => s.trim()).filter(Boolean) || [];
-
-  // Remove media tag completely so raw link is NEVER shown in the text
-  let cleaned = rawInstructions.replace(/\[(?:Attached Media|Image URL|Media):\s*[^\]]+\]/gi, '').trim();
-
-  // 2. Extract Post Format
-  let postFormat: string | null = null;
-  const formatMatch = cleaned.match(/\[Post Format:\s*([^\]]+)\]/i);
-  if (formatMatch) {
-    postFormat = formatMatch[1].trim();
-    cleaned = cleaned.replace(formatMatch[0], '').trim();
-  }
-
-  // 3. Extract Content Source
-  let contentSource: string | null = null;
-  const sourceMatch = cleaned.match(/\[Content Source:\s*([^\]]+)\]/i);
-  if (sourceMatch) {
-    contentSource = sourceMatch[1].trim();
-    cleaned = cleaned.replace(sourceMatch[0], '').trim();
-  }
-
-  // 4. Extract Post / Content Copy
-  let contentCopy: string | null = null;
-  const copyMatch = cleaned.match(/\[Post \/ Content Copy:\s*([\s\S]*?)\](?=\s*\[|\s*$)/i);
-  if (copyMatch) {
-    contentCopy = copyMatch[1].trim();
-    cleaned = cleaned.replace(copyMatch[0], '').trim();
-  }
-
-  // 5. Extract Destination Subreddit / Link
-  let destination: string | null = null;
-  const destMatch = cleaned.match(/\[Destination Subreddit \/ Link:\s*([^\]]+)\]/i);
-  if (destMatch) {
-    destination = destMatch[1].trim();
-    cleaned = cleaned.replace(destMatch[0], '').trim();
-  }
-
-  const notes = cleaned.replace(/^\s+|\s+$/g, '');
-
-  return {
-    postFormat,
-    contentSource,
-    contentCopy,
-    destination,
-    notes: notes.length > 0 ? notes : null,
-    mediaUrls
-  };
-}
-
 function TargetUrlDisplay({ url }: { url?: string }) {
   if (!url) return null;
   const domain = getCleanDomain(url);
@@ -187,107 +136,7 @@ function TargetUrlDisplay({ url }: { url?: string }) {
 
 function CampaignInstructionsDisplay({ instructions }: { instructions?: string }) {
   if (!instructions) return null;
-
-  const parsed = parseInstructions(instructions);
-  const hasBadges = Boolean(parsed.postFormat || parsed.contentSource || parsed.destination);
-  const hasContent = Boolean(parsed.contentCopy || parsed.notes || hasBadges);
-
-  if (!hasContent) return null;
-
-  return (
-    <div style={{
-      marginTop: '8px',
-      marginBottom: '8px',
-      padding: '10px 12px',
-      borderRadius: '8px',
-      background: 'var(--bg-elevated)',
-      border: '1px solid var(--border-subtle)',
-      display: 'flex',
-      flexDirection: 'column',
-      gap: '8px',
-      fontSize: '12px'
-    }}>
-      {/* Badges for Format & Source */}
-      {hasBadges && (
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
-          {parsed.postFormat && (
-            <span style={{
-              fontSize: '11px',
-              fontWeight: 600,
-              padding: '2px 8px',
-              borderRadius: '6px',
-              background: 'rgba(168, 85, 247, 0.1)',
-              color: '#a855f7',
-              border: '1px solid rgba(168, 85, 247, 0.25)',
-              textTransform: 'capitalize'
-            }}>
-              Format: {parsed.postFormat}
-            </span>
-          )}
-          {parsed.contentSource && (
-            <span style={{
-              fontSize: '11px',
-              fontWeight: 600,
-              padding: '2px 8px',
-              borderRadius: '6px',
-              background: 'rgba(16, 185, 129, 0.1)',
-              color: '#10b981',
-              border: '1px solid rgba(16, 185, 129, 0.25)'
-            }}>
-              Source: {parsed.contentSource}
-            </span>
-          )}
-          {parsed.destination && (
-            <span style={{
-              fontSize: '11px',
-              fontWeight: 600,
-              padding: '2px 8px',
-              borderRadius: '6px',
-              background: 'rgba(255, 69, 0, 0.1)',
-              color: '#ff4500',
-              border: '1px solid rgba(255, 69, 0, 0.25)'
-            }}>
-              Destination: {parsed.destination.startsWith('http') ? (
-                <a href={parsed.destination} target="_blank" rel="noopener noreferrer" style={{ color: '#ff4500', textDecoration: 'none' }}>
-                  Link ↗
-                </a>
-              ) : (
-                parsed.destination
-              )}
-            </span>
-          )}
-        </div>
-      )}
-
-      {/* Post Content / Copy */}
-      {parsed.contentCopy && (
-        <div style={{
-          padding: '8px 10px',
-          borderRadius: '6px',
-          background: 'var(--bg-card)',
-          border: '1px solid var(--border-subtle)',
-          color: 'var(--text-primary)',
-          fontSize: '12px',
-          lineHeight: 1.4
-        }}>
-          <span style={{ fontSize: '10.5px', fontWeight: 700, color: 'var(--text-muted)', display: 'block', marginBottom: '2px', textTransform: 'uppercase' }}>
-            Provided Content Copy:
-          </span>
-          <div style={{ fontStyle: 'italic', whiteSpace: 'pre-wrap' }}>
-            "{parsed.contentCopy}"
-          </div>
-        </div>
-      )}
-
-      {/* Client Custom Instructions / Notes */}
-      {parsed.notes && (
-        <div style={{ color: 'var(--text-secondary)', lineHeight: 1.4 }}>
-          <span style={{ fontWeight: 700, color: 'var(--text-primary)' }}>Instructions: </span>
-          <span>{parsed.notes}</span>
-        </div>
-      )}
-    </div>
-  );
+  return <StructuredInstructionsBlock instructions={instructions} contentLabel="Provided Content Copy" />;
 }
 
 export default function AdminCampaignModerationPage() {
@@ -643,9 +492,12 @@ export default function AdminCampaignModerationPage() {
                   <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flex: 1 }}>
                     <PlatformLogo platform={campaign.platform} size={32} />
                     <div>
-                      <h3 style={{ fontSize: '15px', fontWeight: 700, color: 'var(--text-primary)', margin: '0 0 2px 0' }}>
-                        {campaign.name}
-                      </h3>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginBottom: '2px' }}>
+                        <h3 style={{ fontSize: '15px', fontWeight: 700, color: 'var(--text-primary)', margin: 0 }}>
+                          {campaign.name}
+                        </h3>
+                        <CopyButton text={campaign.name} label="Copy Title" size="xs" />
+                      </div>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
                         <span style={{ fontSize: '12px', color: 'var(--text-secondary)', fontWeight: 600 }}>
                           {campaign.users?.full_name || 'Brand Client'}
@@ -767,8 +619,7 @@ export default function AdminCampaignModerationPage() {
 
                 {/* Attached Screenshot / Media Preview on Card */}
                 {(() => {
-                  const mediaMatch = campaign.instructions?.match(/\[(?:Attached Media|Image URL|Media):\s*([^\]]+)\]/i);
-                  const mediaUrls = mediaMatch?.[1]?.split(',').map(s => s.trim()).filter(Boolean) || [];
+                  const { mediaUrls } = parseStructuredInstructions(campaign.instructions);
                   if (mediaUrls.length === 0) return null;
                   return (
                     <div style={{ marginBottom: '10px', padding: '8px 10px', borderRadius: '8px', background: 'rgba(59, 130, 246, 0.05)', border: '1px solid rgba(59, 130, 246, 0.2)' }}>
@@ -886,9 +737,12 @@ export default function AdminCampaignModerationPage() {
               }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '12px' }}>
                   <PlatformLogo platform={selectedCampaign.platform} size={28} />
-                  <div>
-                    <div style={{ fontSize: '14px', fontWeight: 700, color: 'var(--text-primary)' }}>
-                      {selectedCampaign.name}
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
+                      <div style={{ fontSize: '14px', fontWeight: 700, color: 'var(--text-primary)' }}>
+                        {selectedCampaign.name}
+                      </div>
+                      <CopyButton text={selectedCampaign.name} label="Copy Title" size="xs" />
                     </div>
                     <div style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>
                       by {selectedCampaign.users?.full_name || 'Brand Client'} — {selectedCampaign.users?.email || ''}
@@ -931,8 +785,7 @@ export default function AdminCampaignModerationPage() {
 
                 {/* Attached Screenshot / Media Preview */}
                 {(() => {
-                  const mediaMatch = selectedCampaign.instructions?.match(/\[(?:Attached Media|Image URL|Media):\s*([^\]]+)\]/i);
-                  const mediaUrls = mediaMatch?.[1]?.split(',').map(s => s.trim()).filter(Boolean) || [];
+                  const { mediaUrls } = parseStructuredInstructions(selectedCampaign.instructions);
                   if (mediaUrls.length === 0) return null;
                   return (
                     <div style={{ marginTop: '10px', padding: '10px 12px', borderRadius: '8px', background: 'rgba(59, 130, 246, 0.05)', border: '1px solid rgba(59, 130, 246, 0.2)' }}>

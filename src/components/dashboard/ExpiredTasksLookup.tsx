@@ -25,6 +25,7 @@ import {
 } from 'lucide-react';
 import { decideExpiredTaskLookup, bulkDecideExpiredTasks } from '@/actions/tasks';
 import { RedditNavIcon, YouTubeNavIcon, XNavIcon, QuoraNavIcon, InstagramNavIcon, LinkedInNavIcon, FacebookNavIcon } from '@/components/PlatformIcons';
+import { StructuredInstructionsBlock } from '@/components/common/StructuredInstructionsBlock';
 
 interface ExpiredClaim {
   id: string;
@@ -1952,21 +1953,13 @@ export default function ExpiredTasksLookup({
                 </div>
               )}
 
-              {detailModalTask.instructions && (
+              {(detailModalTask.instructions || detailModalTask.content_body) && (
                 <div style={{ marginBottom: '16px' }}>
-                  <div style={{ fontSize: '12px', fontWeight: 700, color: 'var(--text-secondary)', marginBottom: '4px' }}>Instructions</div>
-                  <div style={{ background: 'var(--bg-secondary)', padding: '12px', borderRadius: '8px', fontSize: '13px', color: 'var(--text-primary)', whiteSpace: 'pre-wrap', lineHeight: '1.5' }}>
-                    {detailModalTask.instructions}
-                  </div>
-                </div>
-              )}
-
-              {detailModalTask.content_body && (
-                <div style={{ marginBottom: '16px' }}>
-                  <div style={{ fontSize: '12px', fontWeight: 700, color: 'var(--text-secondary)', marginBottom: '4px' }}>Content Body</div>
-                  <div style={{ background: 'var(--bg-secondary)', padding: '12px', borderRadius: '8px', fontSize: '13px', color: 'var(--text-primary)', whiteSpace: 'pre-wrap', lineHeight: '1.5' }}>
-                    {detailModalTask.content_body}
-                  </div>
+                  <StructuredInstructionsBlock
+                    instructions={detailModalTask.instructions}
+                    contentBody={detailModalTask.content_body}
+                    contentLabel="Content Body"
+                  />
                 </div>
               )}
 
