@@ -26,6 +26,9 @@ type User = {
       payment_amount: number;
     } | null;
   }[];
+  reddit_account_subreddits?: {
+    subreddit_id: string;
+  }[];
 };
 
 type GroupedUser = {
@@ -138,6 +141,21 @@ export default function UsersTable({
     }
     setIsDeleting(false);
   };
+
+  const subredditAccountCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    users.forEach(u => {
+      const rSubreddits = u.reddit_account_subreddits || [];
+      const seen = new Set<string>();
+      rSubreddits.forEach((rs) => {
+        if (rs.subreddit_id && !seen.has(rs.subreddit_id)) {
+          seen.add(rs.subreddit_id);
+          counts.set(rs.subreddit_id, (counts.get(rs.subreddit_id) || 0) + 1);
+        }
+      });
+    });
+    return counts;
+  }, [users]);
 
   const groupedUsers = useMemo(() => {
     const map = new Map<string, GroupedUser>();
@@ -320,7 +338,8 @@ export default function UsersTable({
     if (res.error) {
       alert("Approval failed: " + res.error);
     } else {
-      const updatedUsers = users.map(u => u.id === selectedUser.id ? { ...u, status: 'verified' } : u);
+      const updatedSubreddits = tagsToAssign.map(id => ({ subreddit_id: id }));
+      const updatedUsers = users.map(u => u.id === selectedUser.id ? { ...u, status: 'verified', reddit_account_subreddits: updatedSubreddits } : u);
       setUsers(updatedUsers);
       
       // Update selectedGroupUser so modal reflects immediately
@@ -332,10 +351,91 @@ export default function UsersTable({
         setSelectedUser(updatedUsers.find(u => u.id === selectedUser.id) || null);
       }
 
-      setSelectedTags([]);
+      setSelectedTags(tagsToAssign);
       setNewTag('');
     }
     setIsApproving(false);
+  };
+
+  const renderSubredditTagPill = (s: Subreddit, variant: 'pending' | 'verified') => {
+    const isSelected = selectedTags.includes(s.id);
+    const isDeletingThis = deletingTagId === s.id;
+    const linkedCount = subredditAccountCounts.get(s.id) || 0;
+    const isPending = variant === 'pending';
+
+    return (
+      <div
+        key={s.id}
+        onClick={() => setSelectedTags(prev => isSelected ? prev.filter(t => t !== s.id) : [...prev, s.id])}
+        style={{
+          display: 'inline-flex',
+          alignItems: 'center',
+          gap: '6px',
+          padding: isPending ? '8px 10px 8px 14px' : '6px 8px 6px 12px',
+          borderRadius: '20px',
+          border: `1px solid ${isSelected ? '#FF4500' : 'var(--border-medium)'}`,
+          background: isSelected ? 'rgba(255, 69, 0, 0.1)' : (isPending ? 'var(--bg-elevated)' : 'var(--bg-card)'),
+          color: isSelected ? '#FF4500' : 'var(--text-primary)',
+          fontSize: isPending ? '13px' : '12px',
+          fontWeight: isSelected ? 600 : 500,
+          cursor: 'pointer',
+          transition: 'all 0.2s',
+          userSelect: 'none'
+        }}
+      >
+        <span>r/{s.name}</span>
+        <span
+          title={`${linkedCount} ${linkedCount === 1 ? 'user' : 'users'} linked`}
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '3px',
+            padding: '1px 7px',
+            borderRadius: '999px',
+            fontSize: '11px',
+            fontWeight: 600,
+            lineHeight: '16px',
+            background: isSelected ? 'rgba(255, 69, 0, 0.16)' : (isPending ? 'var(--bg-card)' : 'var(--bg-elevated)'),
+            color: isSelected ? '#FF4500' : 'var(--text-muted)',
+            border: `1px solid ${isSelected ? 'rgba(255, 69, 0, 0.28)' : 'var(--border-subtle)'}`
+          }}
+        >
+          <UserIcon size={10} strokeWidth={2.25} />
+          {linkedCount}
+        </span>
+        <span
+          role="button"
+          tabIndex={0}
+          onClick={(e) => handleDeleteTag(e, s.id, s.name)}
+          title={`Delete r/${s.name}`}
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            width: isPending ? '18px' : '16px',
+            height: isPending ? '18px' : '16px',
+            borderRadius: '50%',
+            color: isSelected ? '#FF4500' : 'var(--text-muted)',
+            cursor: 'pointer',
+            transition: 'all 0.15s ease',
+            opacity: 0.7,
+            marginLeft: '2px'
+          }}
+          onMouseEnter={(e) => {
+            e.currentTarget.style.opacity = '1';
+            e.currentTarget.style.color = '#ef4444';
+            e.currentTarget.style.background = 'rgba(239, 68, 68, 0.15)';
+          }}
+          onMouseLeave={(e) => {
+            e.currentTarget.style.opacity = '0.7';
+            e.currentTarget.style.color = isSelected ? '#FF4500' : 'var(--text-muted)';
+            e.currentTarget.style.background = 'transparent';
+          }}
+        >
+          {isDeletingThis ? <Loader2 size={isPending ? 12 : 11} className="animate-spin" /> : <X size={isPending ? 13 : 12} strokeWidth={2.5} />}
+        </span>
+      </div>
+    );
   };
 
   return (
@@ -1162,64 +1262,7 @@ export default function UsersTable({
                       <p style={{ fontSize: '13px', color: 'var(--text-muted)', marginBottom: '12px' }}>The user will only see tasks assigned to these tags.</p>
                       
                       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
-                        {subreddits.map(s => {
-                          const isSelected = selectedTags.includes(s.id);
-                          const isDeletingThis = deletingTagId === s.id;
-                          return (
-                            <div
-                              key={s.id}
-                              onClick={() => setSelectedTags(prev => isSelected ? prev.filter(t => t !== s.id) : [...prev, s.id])}
-                              style={{
-                                display: 'inline-flex',
-                                alignItems: 'center',
-                                gap: '6px',
-                                padding: '8px 10px 8px 14px',
-                                borderRadius: '20px',
-                                border: `1px solid ${isSelected ? '#FF4500' : 'var(--border-medium)'}`,
-                                background: isSelected ? 'rgba(255, 69, 0, 0.1)' : 'var(--bg-elevated)',
-                                color: isSelected ? '#FF4500' : 'var(--text-primary)',
-                                fontSize: '13px',
-                                fontWeight: isSelected ? 600 : 500,
-                                cursor: 'pointer',
-                                transition: 'all 0.2s',
-                                userSelect: 'none'
-                              }}
-                            >
-                              <span>r/{s.name}</span>
-                              <span
-                                role="button"
-                                tabIndex={0}
-                                onClick={(e) => handleDeleteTag(e, s.id, s.name)}
-                                title={`Delete r/${s.name}`}
-                                style={{
-                                  display: 'inline-flex',
-                                  alignItems: 'center',
-                                  justifyContent: 'center',
-                                  width: '18px',
-                                  height: '18px',
-                                  borderRadius: '50%',
-                                  color: isSelected ? '#FF4500' : 'var(--text-muted)',
-                                  cursor: 'pointer',
-                                  transition: 'all 0.15s ease',
-                                  opacity: 0.7,
-                                  marginLeft: '2px'
-                                }}
-                                onMouseEnter={(e) => {
-                                  e.currentTarget.style.opacity = '1';
-                                  e.currentTarget.style.color = '#ef4444';
-                                  e.currentTarget.style.background = 'rgba(239, 68, 68, 0.15)';
-                                }}
-                                onMouseLeave={(e) => {
-                                  e.currentTarget.style.opacity = '0.7';
-                                  e.currentTarget.style.color = isSelected ? '#FF4500' : 'var(--text-muted)';
-                                  e.currentTarget.style.background = 'transparent';
-                                }}
-                              >
-                                {isDeletingThis ? <Loader2 size={12} className="animate-spin" /> : <X size={13} strokeWidth={2.5} />}
-                              </span>
-                            </div>
-                          )
-                        })}
+                        {subreddits.map(s => renderSubredditTagPill(s, 'pending'))}
                         
                         <button
                           onClick={() => setSelectedTags(prev => prev.includes('create_new') ? prev.filter(t => t !== 'create_new') : [...prev, 'create_new'])}
@@ -1319,64 +1362,7 @@ export default function UsersTable({
                       <p style={{ fontSize: '12px', color: 'var(--text-muted)', marginBottom: '12px' }}>The user will only see tasks assigned to these tags.</p>
                       
                       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
-                        {subreddits.map(s => {
-                          const isSelected = selectedTags.includes(s.id);
-                          const isDeletingThis = deletingTagId === s.id;
-                          return (
-                            <div
-                              key={s.id}
-                              onClick={() => setSelectedTags(prev => isSelected ? prev.filter(t => t !== s.id) : [...prev, s.id])}
-                              style={{
-                                display: 'inline-flex',
-                                alignItems: 'center',
-                                gap: '6px',
-                                padding: '6px 8px 6px 12px',
-                                borderRadius: '20px',
-                                border: `1px solid ${isSelected ? '#FF4500' : 'var(--border-medium)'}`,
-                                background: isSelected ? 'rgba(255, 69, 0, 0.1)' : 'var(--bg-card)',
-                                color: isSelected ? '#FF4500' : 'var(--text-primary)',
-                                fontSize: '12px',
-                                fontWeight: isSelected ? 600 : 500,
-                                cursor: 'pointer',
-                                transition: 'all 0.2s',
-                                userSelect: 'none'
-                              }}
-                            >
-                              <span>r/{s.name}</span>
-                              <span
-                                role="button"
-                                tabIndex={0}
-                                onClick={(e) => handleDeleteTag(e, s.id, s.name)}
-                                title={`Delete r/${s.name}`}
-                                style={{
-                                  display: 'inline-flex',
-                                  alignItems: 'center',
-                                  justifyContent: 'center',
-                                  width: '16px',
-                                  height: '16px',
-                                  borderRadius: '50%',
-                                  color: isSelected ? '#FF4500' : 'var(--text-muted)',
-                                  cursor: 'pointer',
-                                  transition: 'all 0.15s ease',
-                                  opacity: 0.7,
-                                  marginLeft: '2px'
-                                }}
-                                onMouseEnter={(e) => {
-                                  e.currentTarget.style.opacity = '1';
-                                  e.currentTarget.style.color = '#ef4444';
-                                  e.currentTarget.style.background = 'rgba(239, 68, 68, 0.15)';
-                                }}
-                                onMouseLeave={(e) => {
-                                  e.currentTarget.style.opacity = '0.7';
-                                  e.currentTarget.style.color = isSelected ? '#FF4500' : 'var(--text-muted)';
-                                  e.currentTarget.style.background = 'transparent';
-                                }}
-                              >
-                                {isDeletingThis ? <Loader2 size={11} className="animate-spin" /> : <X size={12} strokeWidth={2.5} />}
-                              </span>
-                            </div>
-                          )
-                        })}
+                        {subreddits.map(s => renderSubredditTagPill(s, 'verified'))}
                         
                         <button
                           onClick={() => setSelectedTags(prev => prev.includes('create_new') ? prev.filter(t => t !== 'create_new') : [...prev, 'create_new'])}
