@@ -578,8 +578,365 @@ export default function SubredditPostStats({ initialData }: Props) {
     document.body.removeChild(link);
   };
 
+  const getStatusBadgeColors = (status: string) => {
+    if (status === 'approved') {
+      return { bg: 'rgba(16, 185, 129, 0.14)', color: '#10b981' };
+    }
+    if (status === 'submitted') {
+      return { bg: 'rgba(245, 158, 11, 0.14)', color: '#f59e0b' };
+    }
+    if (status === 'rejected') {
+      return { bg: 'rgba(239, 68, 68, 0.14)', color: '#ef4444' };
+    }
+    return { bg: 'var(--bg-elevated)', color: 'var(--text-muted)' };
+  };
+
+  const renderSubredditPostsDrawer = (subStat: SubredditAggregatedStat, acc: SubredditAccountStat) => (
+    <div style={{
+      background: 'var(--bg-elevated)',
+      borderRadius: '12px',
+      border: '1px solid var(--border-medium)',
+      padding: '14px',
+      display: 'flex',
+      flexDirection: 'column',
+      gap: '12px',
+      minWidth: 0
+    }}>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '6px' }}>
+        <span style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-primary)' }}>
+          Posts by u/{acc.reddit_username} on r/{subStat.subreddit_name}
+        </span>
+        <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
+          Showing {acc.claims.length} total entries
+        </span>
+      </div>
+
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+        {acc.claims.map((claim) => {
+          const badge = getStatusBadgeColors(claim.status);
+          return (
+            <div
+              key={claim.id}
+              style={{
+                padding: '12px 14px',
+                borderRadius: '8px',
+                background: 'var(--bg-card)',
+                border: '1px solid var(--border-subtle)',
+                display: 'flex',
+                alignItems: 'flex-start',
+                justifyContent: 'space-between',
+                flexWrap: 'wrap',
+                gap: '10px'
+              }}
+            >
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', flex: '1 1 220px', minWidth: 0 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                  <span style={{
+                    fontSize: '10px',
+                    fontWeight: 600,
+                    padding: '2px 6px',
+                    borderRadius: '4px',
+                    background: 'var(--bg-elevated)',
+                    border: '1px solid var(--border-subtle)',
+                    color: 'var(--text-secondary)',
+                    textTransform: 'uppercase'
+                  }}>
+                    {claim.task_type}
+                  </span>
+                  <span style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-primary)', wordBreak: 'break-word' }}>
+                    {claim.task_title}
+                  </span>
+                </div>
+
+                {claim.reddit_url && (
+                  <a
+                    href={claim.reddit_url}
+                    target="_blank"
+                    rel="noreferrer"
+                    style={{
+                      fontSize: '12px',
+                      color: '#ff4500',
+                      textDecoration: 'none',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '4px',
+                      wordBreak: 'break-all'
+                    }}
+                  >
+                    <ExternalLink size={11} style={{ flexShrink: 0 }} />
+                    <span>{claim.reddit_url}</span>
+                  </a>
+                )}
+
+                {claim.admin_notes && (
+                  <span style={{ fontSize: '11px', color: '#ef4444' }}>
+                    Note: {claim.admin_notes}
+                  </span>
+                )}
+              </div>
+
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+                <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
+                  {claim.submitted_at ? new Date(claim.submitted_at).toLocaleString() : 'Claimed'}
+                </span>
+
+                <span style={{
+                  fontSize: '11px',
+                  fontWeight: 600,
+                  padding: '3px 8px',
+                  borderRadius: '6px',
+                  background: badge.bg,
+                  color: badge.color,
+                  textTransform: 'capitalize'
+                }}>
+                  {claim.status}
+                </span>
+
+                <span style={{ fontSize: '13px', fontWeight: 600, color: '#10b981' }}>
+                  ${(claim.payment_amount + claim.bonus_amount).toFixed(2)}
+                </span>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+
+  const renderAccountDetailsDrawer = (
+    acc: (typeof filteredAccountStats)[number],
+    currentSubs: { id: string; name: string; total_posts: number }[],
+    pastSubs: (typeof filteredAccountStats)[number]['subreddits'],
+    currentTagNamesSet: Set<string>
+  ) => (
+    <div style={{
+      background: 'var(--bg-elevated)',
+      borderRadius: '14px',
+      border: '1px solid var(--border-medium)',
+      padding: '14px',
+      display: 'flex',
+      flexDirection: 'column',
+      gap: '14px',
+      minWidth: 0
+    }}>
+      <div style={{
+        display: 'grid',
+        gridTemplateColumns: 'repeat(auto-fit, minmax(110px, 1fr))',
+        gap: '8px'
+      }}>
+        <div style={{ background: 'var(--bg-card)', padding: '10px 12px', borderRadius: '10px', border: '1px solid var(--border-subtle)' }}>
+          <span style={{ fontSize: '10px', color: 'var(--text-muted)', display: 'block', marginBottom: '2px', textTransform: 'uppercase', letterSpacing: '0.04em', fontWeight: 600 }}>Total Posts</span>
+          <span style={{ fontSize: '15px', fontWeight: 700, color: '#ff4500' }}>{acc.total_posts}</span>
+        </div>
+        <div style={{ background: 'var(--bg-card)', padding: '10px 12px', borderRadius: '10px', border: '1px solid var(--border-subtle)' }}>
+          <span style={{ fontSize: '10px', color: 'var(--text-muted)', display: 'block', marginBottom: '2px', textTransform: 'uppercase', letterSpacing: '0.04em', fontWeight: 600 }}>Approved</span>
+          <span style={{ fontSize: '15px', fontWeight: 700, color: '#10b981' }}>{acc.approved_posts}</span>
+        </div>
+        <div style={{ background: 'var(--bg-card)', padding: '10px 12px', borderRadius: '10px', border: '1px solid var(--border-subtle)' }}>
+          <span style={{ fontSize: '10px', color: 'var(--text-muted)', display: 'block', marginBottom: '2px', textTransform: 'uppercase', letterSpacing: '0.04em', fontWeight: 600 }}>Pending</span>
+          <span style={{ fontSize: '15px', fontWeight: 700, color: '#f59e0b' }}>{acc.submitted_posts}</span>
+        </div>
+        <div style={{ background: 'var(--bg-card)', padding: '10px 12px', borderRadius: '10px', border: '1px solid var(--border-subtle)' }}>
+          <span style={{ fontSize: '10px', color: 'var(--text-muted)', display: 'block', marginBottom: '2px', textTransform: 'uppercase', letterSpacing: '0.04em', fontWeight: 600 }}>Rejected</span>
+          <span style={{ fontSize: '15px', fontWeight: 700, color: '#ef4444' }}>{acc.rejected_posts}</span>
+        </div>
+        <div style={{ background: 'var(--bg-card)', padding: '10px 12px', borderRadius: '10px', border: '1px solid var(--border-subtle)' }}>
+          <span style={{ fontSize: '10px', color: 'var(--text-muted)', display: 'block', marginBottom: '2px', textTransform: 'uppercase', letterSpacing: '0.04em', fontWeight: 600 }}>Total Earned</span>
+          <span style={{ fontSize: '15px', fontWeight: 700, color: '#10b981' }}>${acc.total_earned.toFixed(2)}</span>
+        </div>
+        <div style={{ background: 'var(--bg-card)', padding: '10px 12px', borderRadius: '10px', border: '1px solid var(--border-subtle)' }}>
+          <span style={{ fontSize: '10px', color: 'var(--text-muted)', display: 'block', marginBottom: '2px', textTransform: 'uppercase', letterSpacing: '0.04em', fontWeight: 600 }}>Last Activity</span>
+          <span style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-secondary)' }}>
+            {acc.last_post_date ? new Date(acc.last_post_date).toLocaleDateString() : 'N/A'}
+          </span>
+        </div>
+      </div>
+
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+          <span style={{ fontSize: '14px', fontWeight: 700, color: 'var(--text-primary)' }}>
+            All Post Tasks by u/{acc.reddit_username}
+          </span>
+          <span style={{
+            fontSize: '11px',
+            fontWeight: 600,
+            padding: '2px 8px',
+            borderRadius: '999px',
+            background: 'rgba(255,69,0,0.12)',
+            color: '#ff4500'
+          }}>
+            {acc.all_claims.length} total tasks since starting
+          </span>
+        </div>
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+          {currentSubs.length > 0 && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexWrap: 'wrap' }}>
+              <span style={{ fontSize: '11px', color: '#10b981', fontWeight: 600 }}>Current:</span>
+              {currentSubs.map(s => (
+                <span
+                  key={s.id}
+                  style={{
+                    fontSize: '11px',
+                    fontWeight: 600,
+                    padding: '2px 7px',
+                    borderRadius: '6px',
+                    background: 'rgba(16, 185, 129, 0.12)',
+                    color: '#10b981',
+                    border: '1px solid rgba(16, 185, 129, 0.25)'
+                  }}
+                >
+                  r/{s.name} ({s.total_posts})
+                </span>
+              ))}
+            </div>
+          )}
+
+          {pastSubs.length > 0 && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexWrap: 'wrap' }}>
+              <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>Past:</span>
+              {pastSubs.map(s => (
+                <span
+                  key={s.subreddit_name}
+                  style={{
+                    fontSize: '11px',
+                    fontWeight: 500,
+                    padding: '2px 7px',
+                    borderRadius: '6px',
+                    background: 'var(--bg-card)',
+                    border: '1px solid var(--border-subtle)',
+                    color: 'var(--text-secondary)'
+                  }}
+                >
+                  r/{s.subreddit_name} ({s.total_posts})
+                </span>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+        {acc.all_claims.length === 0 ? (
+          <div style={{ padding: '16px', textAlign: 'center', fontSize: '12px', color: 'var(--text-muted)', background: 'var(--bg-card)', borderRadius: '10px', border: '1px solid var(--border-subtle)' }}>
+            No post tasks recorded for this account under the current filters.
+          </div>
+        ) : (
+          acc.all_claims.map((claim) => {
+            const isCurrent = currentTagNamesSet.has(claim.effective_subreddit.toLowerCase().replace(/^r\//i, '').trim());
+            const badge = getStatusBadgeColors(claim.status);
+
+            return (
+              <div
+                key={claim.id}
+                style={{
+                  padding: '12px 14px',
+                  borderRadius: '10px',
+                  background: 'var(--bg-card)',
+                  border: isCurrent ? '1px solid rgba(16, 185, 129, 0.25)' : '1px solid var(--border-subtle)',
+                  display: 'flex',
+                  alignItems: 'flex-start',
+                  justifyContent: 'space-between',
+                  flexWrap: 'wrap',
+                  gap: '10px'
+                }}
+              >
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '5px', flex: '1 1 240px', minWidth: 0 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                    <span style={{
+                      fontSize: '11px',
+                      fontWeight: 700,
+                      padding: '2px 8px',
+                      borderRadius: '6px',
+                      background: isCurrent ? 'rgba(16, 185, 129, 0.15)' : 'rgba(255, 69, 0, 0.12)',
+                      color: isCurrent ? '#10b981' : '#ff4500',
+                      border: isCurrent ? '1px solid rgba(16, 185, 129, 0.3)' : '1px solid rgba(255, 69, 0, 0.28)',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '4px'
+                    }} title={isCurrent ? 'Current active subreddit' : 'Past subreddit'}>
+                      <span>r/{claim.effective_subreddit}</span>
+                      <span style={{ fontSize: '9px', opacity: 0.85, textTransform: 'uppercase' }}>
+                        {isCurrent ? 'Current' : 'Past'}
+                      </span>
+                    </span>
+
+                    <span style={{
+                      fontSize: '10px',
+                      fontWeight: 600,
+                      padding: '2px 6px',
+                      borderRadius: '4px',
+                      background: 'var(--bg-elevated)',
+                      border: '1px solid var(--border-subtle)',
+                      color: 'var(--text-secondary)',
+                      textTransform: 'uppercase'
+                    }}>
+                      {claim.task_type}
+                    </span>
+
+                    <span style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-primary)', wordBreak: 'break-word' }}>
+                      {claim.task_title}
+                    </span>
+                  </div>
+
+                  {claim.reddit_url && (
+                    <a
+                      href={claim.reddit_url}
+                      target="_blank"
+                      rel="noreferrer"
+                      style={{
+                        fontSize: '12px',
+                        color: '#ff4500',
+                        textDecoration: 'none',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '4px',
+                        wordBreak: 'break-all'
+                      }}
+                    >
+                      <ExternalLink size={11} style={{ flexShrink: 0 }} />
+                      <span>View on Reddit ↗</span>
+                    </a>
+                  )}
+
+                  {claim.admin_notes && (
+                    <span style={{ fontSize: '11px', color: '#ef4444' }}>
+                      Note: {claim.admin_notes}
+                    </span>
+                  )}
+                </div>
+
+                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+                  <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
+                    {claim.submitted_at ? new Date(claim.submitted_at).toLocaleString() : 'Claimed'}
+                  </span>
+
+                  <span style={{
+                    fontSize: '11px',
+                    fontWeight: 600,
+                    padding: '3px 8px',
+                    borderRadius: '6px',
+                    background: badge.bg,
+                    color: badge.color,
+                    textTransform: 'capitalize'
+                  }}>
+                    {claim.status}
+                  </span>
+
+                  <span style={{ fontSize: '13px', fontWeight: 700, color: '#10b981' }}>
+                    ${(claim.payment_amount + claim.bonus_amount).toFixed(2)}
+                  </span>
+                </div>
+              </div>
+            );
+          })
+        )}
+      </div>
+    </div>
+  );
+
   return (
-    <div style={{ maxWidth: '1440px', margin: '0 auto', padding: '24px 20px', display: 'flex', flexDirection: 'column', gap: '24px' }}>
+    <div style={{ maxWidth: '1440px', width: '100%', minWidth: 0, margin: '0 auto', padding: '8px 0 24px 0', display: 'flex', flexDirection: 'column', gap: '20px', boxSizing: 'border-box' }}>
       
       {/* Top Banner / Header Actions */}
       <div style={{
@@ -588,16 +945,19 @@ export default function SubredditPostStats({ initialData }: Props) {
         alignItems: 'center',
         justifyContent: 'space-between',
         gap: '16px',
-        padding: '24px',
+        padding: '20px',
         background: 'var(--bg-card)',
         borderRadius: '16px',
         border: '1px solid var(--border-subtle)',
-        boxShadow: '0 4px 20px rgba(0,0,0,0.2)'
+        boxShadow: '0 4px 16px rgba(0,0,0,0.08)',
+        minWidth: 0
       }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '14px', minWidth: 0, flex: '1 1 260px' }}>
           <div style={{
             width: '46px',
             height: '46px',
+            minWidth: '46px',
+            flexShrink: 0,
             borderRadius: '12px',
             background: 'rgba(255, 69, 0, 0.12)',
             display: 'flex',
@@ -607,24 +967,26 @@ export default function SubredditPostStats({ initialData }: Props) {
           }}>
             <RedditIcon size={26} />
           </div>
-          <div>
-            <h1 style={{ fontSize: '22px', fontWeight: 700, color: 'var(--text-primary)', margin: 0, display: 'flex', alignItems: 'center', gap: '10px' }}>
-              Subreddit Post Tracker
+          <div style={{ minWidth: 0, flex: 1 }}>
+            <h1 style={{ fontSize: 'clamp(18px, 3vw, 22px)', fontWeight: 700, color: 'var(--text-primary)', margin: 0, display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '8px 10px', lineHeight: 1.25 }}>
+              <span>Subreddit Post Tracker</span>
               <span style={{
-                fontSize: '11px',
-                fontWeight: 600,
+                fontSize: '10px',
+                fontWeight: 700,
                 padding: '3px 8px',
                 borderRadius: '999px',
-                background: 'rgba(255,69,0,0.15)',
+                background: 'rgba(255,69,0,0.12)',
                 color: '#ff4500',
-                border: '1px solid rgba(255,69,0,0.3)',
+                border: '1px solid rgba(255,69,0,0.28)',
                 letterSpacing: '0.04em',
-                textTransform: 'uppercase'
+                textTransform: 'uppercase',
+                whiteSpace: 'nowrap',
+                flexShrink: 0
               }}>
                 Reddit Analytics
               </span>
             </h1>
-            <p style={{ fontSize: '13px', color: 'var(--text-secondary)', margin: '4px 0 0 0' }}>
+            <p style={{ fontSize: '13px', color: 'var(--text-secondary)', margin: '4px 0 0 0', lineHeight: 1.4 }}>
               Inspect which Reddit account made how many posts on each specific subreddit.
             </p>
           </div>
@@ -680,18 +1042,20 @@ export default function SubredditPostStats({ initialData }: Props) {
       {/* Summary KPI Cards */}
       <div style={{
         display: 'grid',
-        gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))',
-        gap: '16px'
+        gridTemplateColumns: 'repeat(auto-fit, minmax(165px, 1fr))',
+        gap: '12px',
+        minWidth: 0
       }}>
         {/* Card 1: Subreddits Tracked */}
         <div style={{
-          padding: '18px',
+          padding: '16px',
           background: 'var(--bg-card)',
           borderRadius: '14px',
           border: '1px solid var(--border-subtle)',
           display: 'flex',
           flexDirection: 'column',
-          gap: '8px'
+          gap: '8px',
+          minWidth: 0
         }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
             <span style={{ fontSize: '12px', fontWeight: 600, color: 'var(--text-secondary)', textTransform: 'uppercase' }}>Subreddits Active</span>
@@ -750,7 +1114,7 @@ export default function SubredditPostStats({ initialData }: Props) {
           <div style={{ fontSize: '26px', fontWeight: 700, color: 'var(--text-primary)' }}>
             {data.totalStats.totalPosts}
           </div>
-          <div style={{ display: 'flex', gap: '8px', fontSize: '11px' }}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 8px', fontSize: '11px' }}>
             <span style={{ color: '#10b981', fontWeight: 600 }}>{data.totalStats.approvedPosts} Approved</span>
             <span style={{ color: 'var(--text-muted)' }}>•</span>
             <span style={{ color: '#f59e0b', fontWeight: 600 }}>{data.totalStats.submittedPosts} Pending</span>
@@ -787,20 +1151,21 @@ export default function SubredditPostStats({ initialData }: Props) {
         background: 'var(--bg-card)',
         borderRadius: '16px',
         border: '1px solid var(--border-subtle)',
-        padding: '20px',
+        padding: '16px',
         display: 'flex',
         flexDirection: 'column',
-        gap: '16px'
+        gap: '14px',
+        minWidth: 0
       }}>
         {/* Row 1: Search Subreddit & Quick Chips */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', minWidth: 0 }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px' }}>
             <div style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', gap: '6px' }}>
               <RedditIcon size={16} />
               Filter by Subreddit
             </div>
             
-            <div style={{ position: 'relative', width: '260px' }}>
+            <div style={{ position: 'relative', width: '100%', maxWidth: '260px', flex: '1 1 180px' }}>
               <Search size={14} style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
               <input
                 type="text"
@@ -809,7 +1174,8 @@ export default function SubredditPostStats({ initialData }: Props) {
                 onChange={(e) => setSearchSubreddit(e.target.value)}
                 style={{
                   width: '100%',
-                  padding: '6px 10px 6px 30px',
+                  boxSizing: 'border-box',
+                  padding: '7px 10px 7px 30px',
                   borderRadius: '8px',
                   background: 'var(--bg-elevated)',
                   border: '1px solid var(--border-medium)',
@@ -905,10 +1271,11 @@ export default function SubredditPostStats({ initialData }: Props) {
           justifyContent: 'space-between',
           gap: '12px',
           paddingTop: '14px',
-          borderTop: '1px solid var(--border-subtle)'
+          borderTop: '1px solid var(--border-subtle)',
+          minWidth: 0
         }}>
           {/* Account search */}
-          <div style={{ position: 'relative', width: '240px' }}>
+          <div style={{ position: 'relative', width: '100%', maxWidth: '260px', flex: '1 1 200px' }}>
             <Search size={14} style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
             <input
               type="text"
@@ -917,7 +1284,8 @@ export default function SubredditPostStats({ initialData }: Props) {
               onChange={(e) => setAccountQuery(e.target.value)}
               style={{
                 width: '100%',
-                padding: '6px 10px 6px 30px',
+                boxSizing: 'border-box',
+                padding: '7px 10px 7px 30px',
                 borderRadius: '8px',
                 background: 'var(--bg-elevated)',
                 border: '1px solid var(--border-medium)',
@@ -929,7 +1297,7 @@ export default function SubredditPostStats({ initialData }: Props) {
           </div>
 
           {/* Filters: Task Type, Status, Date */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', flex: '2 1 320px', minWidth: 0 }}>
             {/* Task Type Filter */}
             <select
               value={taskTypeFilter}
@@ -1036,10 +1404,14 @@ export default function SubredditPostStats({ initialData }: Props) {
           {/* View Mode Toggle Buttons */}
           <div style={{
             display: 'flex',
+            flexWrap: 'wrap',
+            gap: '4px',
             background: 'var(--bg-elevated)',
-            padding: '3px',
-            borderRadius: '8px',
-            border: '1px solid var(--border-medium)'
+            padding: '4px',
+            borderRadius: '10px',
+            border: '1px solid var(--border-medium)',
+            maxWidth: '100%',
+            boxSizing: 'border-box'
           }}>
             <button
               onClick={() => setViewMode('account')}
@@ -1055,7 +1427,10 @@ export default function SubredditPostStats({ initialData }: Props) {
                 transition: 'all 0.15s',
                 display: 'flex',
                 alignItems: 'center',
-                gap: '6px'
+                justifyContent: 'center',
+                gap: '6px',
+                flex: '1 1 auto',
+                whiteSpace: 'nowrap'
               }}
             >
               <Users size={13} />
@@ -1075,7 +1450,10 @@ export default function SubredditPostStats({ initialData }: Props) {
                 transition: 'all 0.15s',
                 display: 'flex',
                 alignItems: 'center',
-                gap: '6px'
+                justifyContent: 'center',
+                gap: '6px',
+                flex: '1 1 auto',
+                whiteSpace: 'nowrap'
               }}
             >
               <Layers size={13} />
@@ -1095,7 +1473,10 @@ export default function SubredditPostStats({ initialData }: Props) {
                 transition: 'all 0.15s',
                 display: 'flex',
                 alignItems: 'center',
-                gap: '6px'
+                justifyContent: 'center',
+                gap: '6px',
+                flex: '1 1 auto',
+                whiteSpace: 'nowrap'
               }}
             >
               <FileText size={13} />
@@ -1134,13 +1515,14 @@ export default function SubredditPostStats({ initialData }: Props) {
                   borderRadius: '16px',
                   border: '1px solid var(--border-subtle)',
                   overflow: 'hidden',
-                  boxShadow: '0 4px 16px rgba(0,0,0,0.15)'
+                  boxShadow: '0 4px 16px rgba(0,0,0,0.08)',
+                  minWidth: 0
                 }}
               >
                 {/* Subreddit Header */}
                 <div style={{
                   padding: '16px 20px',
-                  background: 'rgba(255,255,255,0.02)',
+                  background: 'var(--bg-elevated)',
                   borderBottom: '1px solid var(--border-subtle)',
                   display: 'flex',
                   alignItems: 'center',
@@ -1148,10 +1530,12 @@ export default function SubredditPostStats({ initialData }: Props) {
                   flexWrap: 'wrap',
                   gap: '12px'
                 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
                     <div style={{
                       width: '34px',
                       height: '34px',
+                      minWidth: '34px',
+                      flexShrink: 0,
                       borderRadius: '8px',
                       background: 'rgba(255,69,0,0.12)',
                       display: 'flex',
@@ -1161,9 +1545,9 @@ export default function SubredditPostStats({ initialData }: Props) {
                     }}>
                       <RedditIcon size={20} />
                     </div>
-                    <div>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                        <span style={{ fontSize: '16px', fontWeight: 700, color: 'var(--text-primary)' }}>
+                    <div style={{ minWidth: 0 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                        <span style={{ fontSize: '16px', fontWeight: 700, color: 'var(--text-primary)', wordBreak: 'break-word' }}>
                           r/{subStat.subreddit_name}
                         </span>
                         {subStat.subreddit_name !== 'Open / Unassigned' && (
@@ -1198,14 +1582,14 @@ export default function SubredditPostStats({ initialData }: Props) {
                   </div>
 
                   {/* Counters */}
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
                     <div style={{
                       display: 'flex',
                       alignItems: 'center',
                       gap: '6px',
                       padding: '4px 10px',
                       borderRadius: '8px',
-                      background: 'var(--bg-elevated)',
+                      background: 'var(--bg-card)',
                       border: '1px solid var(--border-medium)',
                       fontSize: '12px'
                     }}>
@@ -1243,8 +1627,8 @@ export default function SubredditPostStats({ initialData }: Props) {
                   </div>
                 </div>
 
-                {/* Table of Accounts */}
-                <div style={{ overflowX: 'auto' }}>
+                {/* Desktop Table of Accounts */}
+                <div className="admin-desktop-table">
                   <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '13px' }}>
                     <thead>
                       <tr style={{ background: 'var(--bg-elevated)', borderBottom: '1px solid var(--border-subtle)', color: 'var(--text-secondary)' }}>
@@ -1269,16 +1653,17 @@ export default function SubredditPostStats({ initialData }: Props) {
                             <tr
                               style={{
                                 borderBottom: '1px solid var(--border-subtle)',
-                                background: isExpanded ? 'rgba(255,255,255,0.03)' : 'transparent',
+                                background: isExpanded ? 'rgba(255, 69, 0, 0.04)' : 'transparent',
                                 transition: 'background 0.15s'
                               }}
                             >
                               {/* Reddit Account */}
-                              <td style={{ padding: '14px 18px' }}>
-                                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                              <td style={{ padding: '14px 18px', verticalAlign: 'top' }}>
+                                <div style={{ display: 'flex', alignItems: 'flex-start', gap: '8px' }}>
                                   <div style={{
                                     width: '26px',
                                     height: '26px',
+                                    flexShrink: 0,
                                     borderRadius: '50%',
                                     background: 'rgba(255,69,0,0.15)',
                                     display: 'flex',
@@ -1288,7 +1673,7 @@ export default function SubredditPostStats({ initialData }: Props) {
                                   }}>
                                     <RedditIcon size={14} />
                                   </div>
-                                  <div>
+                                  <div style={{ minWidth: 0 }}>
                                     <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                                       <span style={{ fontWeight: 600, color: 'var(--text-primary)' }}>
                                         u/{acc.reddit_username}
@@ -1346,19 +1731,19 @@ export default function SubredditPostStats({ initialData }: Props) {
                               </td>
 
                               {/* Worker Details */}
-                              <td style={{ padding: '14px 18px' }}>
+                              <td style={{ padding: '14px 18px', verticalAlign: 'top' }}>
                                 <div style={{ display: 'flex', flexDirection: 'column' }}>
                                   <span style={{ fontWeight: 500, color: 'var(--text-primary)' }}>
                                     {acc.user_name}
                                   </span>
-                                  <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
+                                  <span style={{ fontSize: '11px', color: 'var(--text-muted)', wordBreak: 'break-all' }}>
                                     {acc.user_email}
                                   </span>
                                 </div>
                               </td>
 
                               {/* Total Posts */}
-                              <td style={{ padding: '14px 18px', textAlign: 'center' }}>
+                              <td style={{ padding: '14px 18px', textAlign: 'center', verticalAlign: 'top' }}>
                                 <span style={{
                                   display: 'inline-block',
                                   padding: '4px 12px',
@@ -1373,38 +1758,38 @@ export default function SubredditPostStats({ initialData }: Props) {
                               </td>
 
                               {/* Approved */}
-                              <td style={{ padding: '14px 18px', textAlign: 'center' }}>
+                              <td style={{ padding: '14px 18px', textAlign: 'center', verticalAlign: 'top' }}>
                                 <span style={{ color: acc.approved_posts > 0 ? '#10b981' : 'var(--text-muted)', fontWeight: 600 }}>
                                   {acc.approved_posts}
                                 </span>
                               </td>
 
                               {/* Pending */}
-                              <td style={{ padding: '14px 18px', textAlign: 'center' }}>
+                              <td style={{ padding: '14px 18px', textAlign: 'center', verticalAlign: 'top' }}>
                                 <span style={{ color: acc.submitted_posts > 0 ? '#f59e0b' : 'var(--text-muted)', fontWeight: 600 }}>
                                   {acc.submitted_posts}
                                 </span>
                               </td>
 
                               {/* Rejected */}
-                              <td style={{ padding: '14px 18px', textAlign: 'center' }}>
+                              <td style={{ padding: '14px 18px', textAlign: 'center', verticalAlign: 'top' }}>
                                 <span style={{ color: acc.rejected_posts > 0 ? '#ef4444' : 'var(--text-muted)', fontWeight: 600 }}>
                                   {acc.rejected_posts}
                                 </span>
                               </td>
 
                               {/* Total Earned */}
-                              <td style={{ padding: '14px 18px', textAlign: 'right', fontWeight: 600, color: '#10b981' }}>
+                              <td style={{ padding: '14px 18px', textAlign: 'right', verticalAlign: 'top', fontWeight: 600, color: '#10b981' }}>
                                 ${acc.total_earned.toFixed(2)}
                               </td>
 
                               {/* Last Activity */}
-                              <td style={{ padding: '14px 18px', textAlign: 'right', color: 'var(--text-muted)', fontSize: '12px' }}>
+                              <td style={{ padding: '14px 18px', textAlign: 'right', verticalAlign: 'top', color: 'var(--text-muted)', fontSize: '12px' }}>
                                 {acc.last_post_date ? new Date(acc.last_post_date).toLocaleDateString() : 'N/A'}
                               </td>
 
                               {/* Actions: Change Tags & Expand Posts */}
-                              <td style={{ padding: '14px 18px', textAlign: 'center' }}>
+                              <td style={{ padding: '14px 18px', textAlign: 'center', verticalAlign: 'top' }}>
                                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}>
                                   {registeredAccountIds.has(acc.reddit_account_id) && (
                                     <button
@@ -1421,7 +1806,8 @@ export default function SubredditPostStats({ initialData }: Props) {
                                         fontSize: '12px',
                                         fontWeight: 600,
                                         cursor: 'pointer',
-                                        transition: 'all 0.15s ease'
+                                        transition: 'all 0.15s ease',
+                                        whiteSpace: 'nowrap'
                                       }}
                                       title="Change assigned subreddit tags"
                                     >
@@ -1438,13 +1824,14 @@ export default function SubredditPostStats({ initialData }: Props) {
                                       gap: '4px',
                                       padding: '5px 9px',
                                       borderRadius: '6px',
-                                      background: isExpanded ? 'rgba(255, 255, 255, 0.15)' : 'var(--bg-elevated)',
-                                      color: isExpanded ? '#ffffff' : 'var(--text-primary)',
-                                      border: '1px solid var(--border-medium)',
+                                      background: isExpanded ? 'rgba(255, 69, 0, 0.14)' : 'var(--bg-elevated)',
+                                      color: isExpanded ? '#ff4500' : 'var(--text-primary)',
+                                      border: isExpanded ? '1px solid rgba(255, 69, 0, 0.35)' : '1px solid var(--border-medium)',
                                       fontSize: '12px',
-                                      fontWeight: 500,
+                                      fontWeight: 600,
                                       cursor: 'pointer',
-                                      transition: 'all 0.15s ease'
+                                      transition: 'all 0.15s ease',
+                                      whiteSpace: 'nowrap'
                                     }}
                                   >
                                     {isExpanded ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
@@ -1456,118 +1843,9 @@ export default function SubredditPostStats({ initialData }: Props) {
 
                             {/* Nested Expandable Post Details Drawer */}
                             {isExpanded && (
-                              <tr style={{ background: 'rgba(0,0,0,0.2)' }}>
+                              <tr style={{ background: 'rgba(255, 69, 0, 0.02)' }}>
                                 <td colSpan={9} style={{ padding: '14px 20px 20px 20px' }}>
-                                  <div style={{
-                                    background: 'var(--bg-elevated)',
-                                    borderRadius: '12px',
-                                    border: '1px solid var(--border-medium)',
-                                    padding: '16px',
-                                    display: 'flex',
-                                    flexDirection: 'column',
-                                    gap: '12px'
-                                  }}>
-                                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                                      <span style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-primary)' }}>
-                                        Posts by u/{acc.reddit_username} on r/{subStat.subreddit_name}
-                                      </span>
-                                      <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
-                                        Showing {acc.claims.length} total entries
-                                      </span>
-                                    </div>
-
-                                    <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                                      {acc.claims.map((claim) => (
-                                        <div
-                                          key={claim.id}
-                                          style={{
-                                            padding: '12px 14px',
-                                            borderRadius: '8px',
-                                            background: 'var(--bg-card)',
-                                            border: '1px solid var(--border-subtle)',
-                                            display: 'flex',
-                                            alignItems: 'center',
-                                            justifyContent: 'space-between',
-                                            flexWrap: 'wrap',
-                                            gap: '10px'
-                                          }}
-                                        >
-                                          <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', maxWidth: '60%' }}>
-                                            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                                              <span style={{
-                                                fontSize: '10px',
-                                                fontWeight: 600,
-                                                padding: '1px 6px',
-                                                borderRadius: '4px',
-                                                background: 'rgba(255,255,255,0.08)',
-                                                color: 'var(--text-secondary)',
-                                                textTransform: 'uppercase'
-                                              }}>
-                                                {claim.task_type}
-                                              </span>
-                                              <span style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-primary)' }}>
-                                                {claim.task_title}
-                                              </span>
-                                            </div>
-
-                                            {claim.reddit_url && (
-                                              <a
-                                                href={claim.reddit_url}
-                                                target="_blank"
-                                                rel="noreferrer"
-                                                style={{
-                                                  fontSize: '12px',
-                                                  color: '#ff4500',
-                                                  textDecoration: 'none',
-                                                  display: 'flex',
-                                                  alignItems: 'center',
-                                                  gap: '4px',
-                                                  wordBreak: 'break-all'
-                                                }}
-                                              >
-                                                <ExternalLink size={11} />
-                                                {claim.reddit_url}
-                                              </a>
-                                            )}
-
-                                            {claim.admin_notes && (
-                                              <span style={{ fontSize: '11px', color: '#ef4444' }}>
-                                                Note: {claim.admin_notes}
-                                              </span>
-                                            )}
-                                          </div>
-
-                                          <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                                            <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
-                                              {claim.submitted_at ? new Date(claim.submitted_at).toLocaleString() : 'Claimed'}
-                                            </span>
-
-                                            <span style={{
-                                              fontSize: '11px',
-                                              fontWeight: 600,
-                                              padding: '3px 8px',
-                                              borderRadius: '6px',
-                                              background:
-                                                claim.status === 'approved' ? 'rgba(16, 185, 129, 0.15)' :
-                                                claim.status === 'submitted' ? 'rgba(245, 158, 11, 0.15)' :
-                                                claim.status === 'rejected' ? 'rgba(239, 68, 68, 0.15)' : 'rgba(255,255,255,0.08)',
-                                              color:
-                                                claim.status === 'approved' ? '#10b981' :
-                                                claim.status === 'submitted' ? '#f59e0b' :
-                                                claim.status === 'rejected' ? '#ef4444' : 'var(--text-muted)',
-                                              textTransform: 'capitalize'
-                                            }}>
-                                              {claim.status}
-                                            </span>
-
-                                            <span style={{ fontSize: '13px', fontWeight: 600, color: '#10b981' }}>
-                                              ${(claim.payment_amount + claim.bonus_amount).toFixed(2)}
-                                            </span>
-                                          </div>
-                                        </div>
-                                      ))}
-                                    </div>
-                                  </div>
+                                  {renderSubredditPostsDrawer(subStat, acc)}
                                 </td>
                               </tr>
                             )}
@@ -1576,6 +1854,136 @@ export default function SubredditPostStats({ initialData }: Props) {
                       })}
                     </tbody>
                   </table>
+                </div>
+
+                {/* Mobile Cards View */}
+                <div className="admin-mobile-cards" style={{ padding: '12px' }}>
+                  {subStat.accounts.map((acc) => {
+                    const rowKey = `${subStat.subreddit_name}_${acc.reddit_account_id}`;
+                    const isExpanded = Boolean(expandedAccounts[rowKey]);
+
+                    return (
+                      <div key={rowKey} className="admin-card-item" style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                        <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '10px' }}>
+                          <div style={{ display: 'flex', alignItems: 'flex-start', gap: '10px', minWidth: 0, flex: 1 }}>
+                            <div style={{
+                              width: '32px',
+                              height: '32px',
+                              flexShrink: 0,
+                              borderRadius: '50%',
+                              background: 'rgba(255,69,0,0.12)',
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              color: '#ff4500'
+                            }}>
+                              <RedditIcon size={16} />
+                            </div>
+                            <div style={{ minWidth: 0 }}>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                                <span style={{ fontWeight: 700, fontSize: '14px', color: 'var(--text-primary)', wordBreak: 'break-word' }}>
+                                  u/{acc.reddit_username}
+                                </span>
+                                {acc.reddit_profile_link && (
+                                  <a href={acc.reddit_profile_link} target="_blank" rel="noreferrer" style={{ color: '#ff4500', display: 'inline-flex' }}>
+                                    <ExternalLink size={12} />
+                                  </a>
+                                )}
+                              </div>
+                              <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginTop: '2px' }}>
+                                {acc.user_name}
+                              </div>
+                              <div style={{ fontSize: '11px', color: 'var(--text-muted)', wordBreak: 'break-all' }}>
+                                {acc.user_email}
+                              </div>
+                            </div>
+                          </div>
+
+                          <span style={{
+                            padding: '4px 10px',
+                            borderRadius: '999px',
+                            background: 'rgba(255, 69, 0, 0.14)',
+                            color: '#ff4500',
+                            fontWeight: 700,
+                            fontSize: '12px',
+                            whiteSpace: 'nowrap',
+                            flexShrink: 0
+                          }}>
+                            {acc.total_posts} {acc.total_posts === 1 ? 'post' : 'posts'}
+                          </span>
+                        </div>
+
+                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '6px', background: 'var(--bg-card)', padding: '8px 10px', borderRadius: '10px', border: '1px solid var(--border-subtle)', textAlign: 'center' }}>
+                          <div>
+                            <div style={{ fontSize: '10px', color: 'var(--text-muted)' }}>Approved</div>
+                            <div style={{ fontSize: '13px', fontWeight: 700, color: '#10b981' }}>{acc.approved_posts}</div>
+                          </div>
+                          <div>
+                            <div style={{ fontSize: '10px', color: 'var(--text-muted)' }}>Pending</div>
+                            <div style={{ fontSize: '13px', fontWeight: 700, color: '#f59e0b' }}>{acc.submitted_posts}</div>
+                          </div>
+                          <div>
+                            <div style={{ fontSize: '10px', color: 'var(--text-muted)' }}>Rejected</div>
+                            <div style={{ fontSize: '13px', fontWeight: 700, color: '#ef4444' }}>{acc.rejected_posts}</div>
+                          </div>
+                          <div>
+                            <div style={{ fontSize: '10px', color: 'var(--text-muted)' }}>Earned</div>
+                            <div style={{ fontSize: '13px', fontWeight: 700, color: '#10b981' }}>${acc.total_earned.toFixed(2)}</div>
+                          </div>
+                        </div>
+
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
+                          <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
+                            Last activity: {acc.last_post_date ? new Date(acc.last_post_date).toLocaleDateString() : 'N/A'}
+                          </span>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                            {registeredAccountIds.has(acc.reddit_account_id) && (
+                              <button
+                                onClick={() => handleOpenTagModal(acc)}
+                                style={{
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: '4px',
+                                  padding: '6px 10px',
+                                  borderRadius: '8px',
+                                  background: 'rgba(255, 69, 0, 0.1)',
+                                  color: '#ff4500',
+                                  border: '1px solid rgba(255, 69, 0, 0.3)',
+                                  fontSize: '12px',
+                                  fontWeight: 600,
+                                  cursor: 'pointer'
+                                }}
+                              >
+                                <Tag size={12} />
+                                <span>Tags ({acc.assigned_tags?.length || 0})</span>
+                              </button>
+                            )}
+                            <button
+                              onClick={() => toggleAccountExpand(rowKey)}
+                              style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '4px',
+                                padding: '6px 10px',
+                                borderRadius: '8px',
+                                background: isExpanded ? 'rgba(255, 69, 0, 0.14)' : 'var(--bg-card)',
+                                color: isExpanded ? '#ff4500' : 'var(--text-primary)',
+                                border: isExpanded ? '1px solid rgba(255, 69, 0, 0.35)' : '1px solid var(--border-medium)',
+                                fontSize: '12px',
+                                fontWeight: 600,
+                                cursor: 'pointer'
+                              }}
+                            >
+                              {isExpanded ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+                              <span>{acc.claims.length} {acc.claims.length === 1 ? 'Post' : 'Posts'}</span>
+                            </button>
+                          </div>
+                        </div>
+
+                        {isExpanded && renderSubredditPostsDrawer(subStat, acc)}
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
             ))
@@ -1590,12 +1998,13 @@ export default function SubredditPostStats({ initialData }: Props) {
           borderRadius: '16px',
           border: '1px solid var(--border-subtle)',
           overflow: 'hidden',
-          boxShadow: '0 4px 20px rgba(0,0,0,0.15)'
+          boxShadow: '0 4px 16px rgba(0,0,0,0.08)',
+          minWidth: 0
         }}>
           {/* Header */}
           <div style={{
-            padding: '18px 24px',
-            background: 'rgba(255,255,255,0.02)',
+            padding: '18px 20px',
+            background: 'var(--bg-elevated)',
             borderBottom: '1px solid var(--border-subtle)',
             display: 'flex',
             alignItems: 'center',
@@ -1603,10 +2012,10 @@ export default function SubredditPostStats({ initialData }: Props) {
             flexWrap: 'wrap',
             gap: '12px'
           }}>
-            <div>
-              <h2 style={{ fontSize: '18px', fontWeight: 700, color: 'var(--text-primary)', margin: 0, display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <Users size={20} style={{ color: '#ff4500' }} />
-                All Users & Reddit Accounts Post Tracker
+            <div style={{ minWidth: 0, flex: '1 1 240px' }}>
+              <h2 style={{ fontSize: 'clamp(15px, 2.5vw, 18px)', fontWeight: 700, color: 'var(--text-primary)', margin: 0, display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <Users size={20} style={{ color: '#ff4500', flexShrink: 0 }} />
+                <span>All Users & Reddit Accounts Post Tracker</span>
               </h2>
               <p style={{ fontSize: '12px', color: 'var(--text-muted)', margin: '4px 0 0 0' }}>
                 Listing all users and their completed post tasks across every subreddit since starting ({filteredAccountStats.length} accounts found)
@@ -1621,7 +2030,8 @@ export default function SubredditPostStats({ initialData }: Props) {
                 borderRadius: '8px',
                 background: 'rgba(255,69,0,0.1)',
                 color: '#ff4500',
-                border: '1px solid rgba(255,69,0,0.25)'
+                border: '1px solid rgba(255,69,0,0.25)',
+                whiteSpace: 'nowrap'
               }}>
                 {filteredAccountStats.reduce((sum, a) => sum + a.total_posts, 0)} Total Posts Done
               </span>
@@ -1642,494 +2052,382 @@ export default function SubredditPostStats({ initialData }: Props) {
                 Try adjusting your search query, status, or subreddit filter above.
               </p>
             </div>
-          ) : (
-            <div style={{ overflowX: 'auto' }}>
-              <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '13px' }}>
-                <thead>
-                  <tr style={{ background: 'var(--bg-elevated)', borderBottom: '1px solid var(--border-subtle)', color: 'var(--text-secondary)' }}>
-                    <th style={{ padding: '14px 16px', fontWeight: 600, minWidth: '170px' }}>Reddit Account</th>
-                    <th style={{ padding: '14px 16px', fontWeight: 600, minWidth: '150px' }}>Worker / Owner</th>
-                    <th style={{ padding: '14px 16px', fontWeight: 600, minWidth: '180px' }}>Current Subreddit(s)</th>
-                    <th style={{ padding: '14px 16px', fontWeight: 600, minWidth: '220px' }}>Past Subreddits</th>
-                    <th style={{ padding: '14px 16px', fontWeight: 600, textAlign: 'center', width: '130px' }}>Action</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {filteredAccountStats.map((acc) => {
-                    const isExpanded = !!expandedAccounts[acc.reddit_account_id];
-                    const assignedTags = customAccountTags[acc.reddit_account_id] || accountTagsGlobalMap.get(acc.reddit_account_id) || acc.assigned_tags || [];
-                    const currentTagNamesSet = new Set(assignedTags.map(t => t.name.toLowerCase().replace(/^r\//i, '').trim()));
+          ) : (() => {
+            const preparedAccounts = filteredAccountStats.map((acc) => {
+              const isExpanded = !!expandedAccounts[acc.reddit_account_id];
+              const assignedTags = customAccountTags[acc.reddit_account_id] || accountTagsGlobalMap.get(acc.reddit_account_id) || acc.assigned_tags || [];
+              const currentTagNamesSet = new Set(assignedTags.map(t => t.name.toLowerCase().replace(/^r\//i, '').trim()));
+              const currentSubs = assignedTags.map(t => {
+                const cleanName = t.name.replace(/^r\//i, '').trim();
+                const stat = acc.subreddits.find(s => s.subreddit_name.toLowerCase() === cleanName.toLowerCase());
+                return { id: t.id, name: cleanName, total_posts: stat ? stat.total_posts : 0 };
+              });
+              const pastSubs = acc.subreddits.filter(s => {
+                const cleanName = s.subreddit_name.replace(/^r\//i, '').trim().toLowerCase();
+                return !currentTagNamesSet.has(cleanName);
+              });
+              const isRegistered = registeredAccountIds.has(acc.reddit_account_id);
+              return { acc, isExpanded, assignedTags, currentTagNamesSet, currentSubs, pastSubs, isRegistered };
+            });
 
-                    // Current subreddits (currently assigned tags)
-                    const currentSubs = assignedTags.map(t => {
-                      const cleanName = t.name.replace(/^r\//i, '').trim();
-                      const stat = acc.subreddits.find(s => s.subreddit_name.toLowerCase() === cleanName.toLowerCase());
-                      return {
-                        id: t.id,
-                        name: cleanName,
-                        total_posts: stat ? stat.total_posts : 0
-                      };
-                    });
+            const renderCurrentSubredditsCell = (
+              item: (typeof preparedAccounts)[number]
+            ) => (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '5px' }}>
+                {item.currentSubs.length === 0 ? (
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                    <span style={{ fontSize: '11px', color: 'var(--text-muted)', fontStyle: 'italic' }}>
+                      {item.isRegistered ? 'None assigned' : 'Deleted account'}
+                    </span>
+                    {item.isRegistered && (
+                      <button
+                        type="button"
+                        onClick={() => handleOpenTagModal({
+                          reddit_account_id: item.acc.reddit_account_id,
+                          reddit_username: item.acc.reddit_username,
+                          user_name: item.acc.user_name,
+                          user_email: item.acc.user_email,
+                          assigned_tags: item.assignedTags
+                        })}
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '3px',
+                          padding: '2px 6px',
+                          borderRadius: '4px',
+                          background: 'rgba(255, 69, 0, 0.1)',
+                          color: '#ff4500',
+                          border: '1px solid rgba(255, 69, 0, 0.25)',
+                          fontSize: '10px',
+                          fontWeight: 600,
+                          cursor: 'pointer'
+                        }}
+                      >
+                        <Plus size={10} /> Assign
+                      </button>
+                    )}
+                  </div>
+                ) : (
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '5px', flexWrap: 'wrap' }}>
+                    {item.currentSubs.map(t => (
+                      <span
+                        key={t.id}
+                        style={{
+                          fontSize: '11px',
+                          fontWeight: 600,
+                          padding: '2px 7px',
+                          borderRadius: '6px',
+                          background: 'rgba(16, 185, 129, 0.12)',
+                          color: '#10b981',
+                          border: '1px solid rgba(16, 185, 129, 0.3)',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '4px'
+                        }}
+                      >
+                        <span style={{ width: '5px', height: '5px', borderRadius: '50%', background: '#10b981' }} />
+                        <span>r/{t.name}</span>
+                        <strong style={{ opacity: 0.9 }}>({t.total_posts})</strong>
+                      </span>
+                    ))}
 
-                    // Past subreddits (subreddits posted in that are NOT in current assigned tags)
-                    const pastSubs = acc.subreddits.filter(s => {
-                      const cleanName = s.subreddit_name.replace(/^r\//i, '').trim().toLowerCase();
-                      return !currentTagNamesSet.has(cleanName);
-                    });
+                    {item.isRegistered && (
+                      <button
+                        type="button"
+                        onClick={() => handleOpenTagModal({
+                          reddit_account_id: item.acc.reddit_account_id,
+                          reddit_username: item.acc.reddit_username,
+                          user_name: item.acc.user_name,
+                          user_email: item.acc.user_email,
+                          assigned_tags: item.assignedTags
+                        })}
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '3px',
+                          padding: '2px 6px',
+                          borderRadius: '4px',
+                          background: 'var(--bg-elevated)',
+                          color: 'var(--text-secondary)',
+                          border: '1px solid var(--border-medium)',
+                          fontSize: '10px',
+                          fontWeight: 500,
+                          cursor: 'pointer'
+                        }}
+                        title="Change currently assigned subreddit tag"
+                      >
+                        <Tag size={10} />
+                        <span>Edit</span>
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+            );
 
-                    return (
-                      <React.Fragment key={acc.reddit_account_id}>
-                        <tr style={{
-                          borderBottom: '1px solid var(--border-subtle)',
-                          background: isExpanded ? 'rgba(255, 69, 0, 0.04)' : 'transparent',
-                          transition: 'background 0.15s ease'
-                        }}>
-                          {/* 1. Reddit Account */}
-                          <td style={{ padding: '14px 16px' }}>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                              <div style={{
-                                width: '28px',
-                                height: '28px',
-                                borderRadius: '50%',
-                                background: 'rgba(255, 69, 0, 0.12)',
-                                display: 'flex',
-                                alignItems: 'center',
-                                justifyContent: 'center',
-                                color: '#ff4500',
-                                flexShrink: 0
-                              }}>
-                                <RedditIcon size={16} />
-                              </div>
+            const renderPastSubredditsChips = (pastSubs: (typeof preparedAccounts)[number]['pastSubs']) =>
+              pastSubs.length === 0 ? (
+                <span style={{ fontSize: '11px', color: 'var(--text-muted)', fontStyle: 'italic' }}>
+                  None
+                </span>
+              ) : (
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '5px' }}>
+                  {pastSubs.map(sub => (
+                    <span
+                      key={sub.subreddit_name}
+                      style={{
+                        fontSize: '11px',
+                        fontWeight: 500,
+                        padding: '2px 7px',
+                        borderRadius: '6px',
+                        background: 'var(--bg-elevated)',
+                        border: '1px solid var(--border-subtle)',
+                        color: 'var(--text-secondary)',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '3px'
+                      }}
+                      title={`Past tasks posted in r/${sub.subreddit_name}`}
+                    >
+                      <span>r/{sub.subreddit_name}</span>
+                      <strong style={{ opacity: 0.85, color: '#ff4500' }}>({sub.total_posts})</strong>
+                    </span>
+                  ))}
+                </div>
+              );
 
-                              <div style={{ display: 'flex', flexDirection: 'column' }}>
-                                <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                                  <span style={{ fontWeight: 600, color: 'var(--text-primary)' }}>
-                                    u/{acc.reddit_username}
-                                  </span>
+            return (
+              <>
+                {/* Desktop Table */}
+                <div className="admin-desktop-table">
+                  <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '13px' }}>
+                    <thead>
+                      <tr style={{ background: 'var(--bg-elevated)', borderBottom: '1px solid var(--border-subtle)', color: 'var(--text-secondary)' }}>
+                        <th style={{ padding: '14px 16px', fontWeight: 600, minWidth: '170px' }}>Reddit Account</th>
+                        <th style={{ padding: '14px 16px', fontWeight: 600, minWidth: '150px' }}>Worker / Owner</th>
+                        <th style={{ padding: '14px 16px', fontWeight: 600, minWidth: '180px' }}>Current Subreddit(s)</th>
+                        <th style={{ padding: '14px 16px', fontWeight: 600, minWidth: '220px' }}>Past Subreddits</th>
+                        <th style={{ padding: '14px 16px', fontWeight: 600, textAlign: 'center', width: '130px' }}>Action</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {preparedAccounts.map((item) => {
+                        const { acc, isExpanded, currentSubs, pastSubs, currentTagNamesSet } = item;
+                        return (
+                          <React.Fragment key={acc.reddit_account_id}>
+                            <tr style={{
+                              borderBottom: '1px solid var(--border-subtle)',
+                              background: isExpanded ? 'rgba(255, 69, 0, 0.04)' : 'transparent',
+                              transition: 'background 0.15s ease'
+                            }}>
+                              {/* 1. Reddit Account */}
+                              <td style={{ padding: '14px 16px', verticalAlign: 'top' }}>
+                                <div style={{ display: 'flex', alignItems: 'flex-start', gap: '8px' }}>
+                                  <div style={{
+                                    width: '28px',
+                                    height: '28px',
+                                    borderRadius: '50%',
+                                    background: 'rgba(255, 69, 0, 0.12)',
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    justifyContent: 'center',
+                                    color: '#ff4500',
+                                    flexShrink: 0
+                                  }}>
+                                    <RedditIcon size={16} />
+                                  </div>
 
-                                  {acc.reddit_profile_link && (
-                                    <a
-                                      href={acc.reddit_profile_link}
-                                      target="_blank"
-                                      rel="noreferrer"
-                                      style={{ color: '#ff4500', display: 'flex', alignItems: 'center' }}
-                                      title="Open Reddit Profile"
-                                    >
-                                      <ExternalLink size={11} />
-                                    </a>
-                                  )}
+                                  <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
+                                    <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexWrap: 'wrap' }}>
+                                      <span style={{ fontWeight: 600, color: 'var(--text-primary)', wordBreak: 'break-word' }}>
+                                        u/{acc.reddit_username}
+                                      </span>
+
+                                      {acc.reddit_profile_link && (
+                                        <a
+                                          href={acc.reddit_profile_link}
+                                          target="_blank"
+                                          rel="noreferrer"
+                                          style={{ color: '#ff4500', display: 'flex', alignItems: 'center' }}
+                                          title="Open Reddit Profile"
+                                        >
+                                          <ExternalLink size={11} />
+                                        </a>
+                                      )}
+                                    </div>
+
+                                    {acc.reddit_karma !== null && (
+                                      <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
+                                        {acc.reddit_karma} Karma
+                                      </span>
+                                    )}
+                                  </div>
                                 </div>
+                              </td>
 
-                                {acc.reddit_karma !== null && (
-                                  <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
-                                    {acc.reddit_karma} Karma
+                              {/* 2. Worker / Owner */}
+                              <td style={{ padding: '14px 16px', verticalAlign: 'top' }}>
+                                <div style={{ display: 'flex', flexDirection: 'column' }}>
+                                  <span style={{ fontWeight: 600, color: 'var(--text-primary)' }}>
+                                    {acc.user_name}
                                   </span>
+                                  <span style={{ fontSize: '12px', color: 'var(--text-muted)', wordBreak: 'break-all' }}>
+                                    {acc.user_email}
+                                  </span>
+                                </div>
+                              </td>
+
+                              {/* 3. Current Subreddit(s) */}
+                              <td style={{ padding: '14px 16px', verticalAlign: 'top' }}>
+                                {renderCurrentSubredditsCell(item)}
+                              </td>
+
+                              {/* 4. Past Subreddits */}
+                              <td style={{ padding: '14px 16px', maxWidth: '280px', verticalAlign: 'top' }}>
+                                {renderPastSubredditsChips(pastSubs)}
+                              </td>
+
+                              {/* 5. View More Action */}
+                              <td style={{ padding: '14px 16px', textAlign: 'center', whiteSpace: 'nowrap', verticalAlign: 'top' }}>
+                                <button
+                                  onClick={() => toggleAccountExpand(acc.reddit_account_id)}
+                                  style={{
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: '6px',
+                                    padding: '6px 13px',
+                                    borderRadius: '8px',
+                                    background: isExpanded ? 'rgba(255, 69, 0, 0.15)' : 'var(--bg-elevated)',
+                                    color: isExpanded ? '#ff4500' : 'var(--text-primary)',
+                                    border: isExpanded ? '1px solid rgba(255, 69, 0, 0.4)' : '1px solid var(--border-medium)',
+                                    fontSize: '12px',
+                                    fontWeight: 600,
+                                    cursor: 'pointer',
+                                    transition: 'all 0.15s ease'
+                                  }}
+                                  title="View all statistics and post details"
+                                >
+                                  {isExpanded ? <ChevronDown size={14} color="#ff4500" /> : <ChevronRight size={14} />}
+                                  <span>{isExpanded ? 'Hide Details' : 'View More'}</span>
+                                </button>
+                              </td>
+                            </tr>
+
+                            {isExpanded && (
+                              <tr style={{ background: 'rgba(255, 69, 0, 0.02)' }}>
+                                <td colSpan={5} style={{ padding: '16px 22px 24px 22px' }}>
+                                  {renderAccountDetailsDrawer(acc, currentSubs, pastSubs, currentTagNamesSet)}
+                                </td>
+                              </tr>
+                            )}
+                          </React.Fragment>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+
+                {/* Mobile Cards View */}
+                <div className="admin-mobile-cards" style={{ padding: '12px' }}>
+                  {preparedAccounts.map((item) => {
+                    const { acc, isExpanded, currentSubs, pastSubs, currentTagNamesSet } = item;
+                    return (
+                      <div key={acc.reddit_account_id} className="admin-card-item" style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                        <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '10px' }}>
+                          <div style={{ display: 'flex', alignItems: 'flex-start', gap: '10px', minWidth: 0, flex: 1 }}>
+                            <div style={{
+                              width: '32px',
+                              height: '32px',
+                              borderRadius: '50%',
+                              background: 'rgba(255, 69, 0, 0.12)',
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              color: '#ff4500',
+                              flexShrink: 0
+                            }}>
+                              <RedditIcon size={16} />
+                            </div>
+
+                            <div style={{ minWidth: 0 }}>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: '5px', flexWrap: 'wrap' }}>
+                                <span style={{ fontWeight: 700, fontSize: '14px', color: 'var(--text-primary)', wordBreak: 'break-word' }}>
+                                  u/{acc.reddit_username}
+                                </span>
+                                {acc.reddit_profile_link && (
+                                  <a
+                                    href={acc.reddit_profile_link}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    style={{ color: '#ff4500', display: 'inline-flex', alignItems: 'center' }}
+                                  >
+                                    <ExternalLink size={12} />
+                                  </a>
                                 )}
                               </div>
-                            </div>
-                          </td>
-
-                          {/* 2. Worker / Owner */}
-                          <td style={{ padding: '14px 16px' }}>
-                            <div style={{ display: 'flex', flexDirection: 'column' }}>
-                              <span style={{ fontWeight: 600, color: 'var(--text-primary)' }}>
+                              <div style={{ fontSize: '12px', fontWeight: 500, color: 'var(--text-secondary)', marginTop: '2px' }}>
                                 {acc.user_name}
-                              </span>
-                              <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
+                              </div>
+                              <div style={{ fontSize: '11px', color: 'var(--text-muted)', wordBreak: 'break-all' }}>
                                 {acc.user_email}
-                              </span>
-                            </div>
-                          </td>
-
-                          {/* 3. Current Subreddit(s) */}
-                          <td style={{ padding: '14px 16px' }}>
-                            <div style={{ display: 'flex', flexDirection: 'column', gap: '5px' }}>
-                              {currentSubs.length === 0 ? (
-                                <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                                  <span style={{ fontSize: '11px', color: 'var(--text-muted)', fontStyle: 'italic' }}>
-                                    {registeredAccountIds.has(acc.reddit_account_id) ? 'None assigned' : 'Deleted account'}
-                                  </span>
-                                  {registeredAccountIds.has(acc.reddit_account_id) && (
-                                    <button
-                                      type="button"
-                                      onClick={() => handleOpenTagModal({
-                                        reddit_account_id: acc.reddit_account_id,
-                                        reddit_username: acc.reddit_username,
-                                        user_name: acc.user_name,
-                                        user_email: acc.user_email,
-                                        assigned_tags: assignedTags
-                                      })}
-                                      style={{
-                                        display: 'inline-flex',
-                                        alignItems: 'center',
-                                        gap: '3px',
-                                        padding: '2px 6px',
-                                        borderRadius: '4px',
-                                        background: 'rgba(255, 69, 0, 0.1)',
-                                        color: '#ff4500',
-                                        border: '1px solid rgba(255, 69, 0, 0.25)',
-                                        fontSize: '10px',
-                                        fontWeight: 600,
-                                        cursor: 'pointer'
-                                      }}
-                                    >
-                                      <Plus size={10} /> Assign
-                                    </button>
-                                  )}
-                                </div>
-                              ) : (
-                                <div style={{ display: 'flex', alignItems: 'center', gap: '5px', flexWrap: 'wrap' }}>
-                                  {currentSubs.map(t => (
-                                    <span
-                                      key={t.id}
-                                      style={{
-                                        fontSize: '11px',
-                                        fontWeight: 600,
-                                        padding: '2px 7px',
-                                        borderRadius: '6px',
-                                        background: 'rgba(16, 185, 129, 0.12)',
-                                        color: '#10b981',
-                                        border: '1px solid rgba(16, 185, 129, 0.3)',
-                                        display: 'inline-flex',
-                                        alignItems: 'center',
-                                        gap: '4px'
-                                      }}
-                                    >
-                                      <span style={{ width: '5px', height: '5px', borderRadius: '50%', background: '#10b981' }} />
-                                      <span>r/{t.name}</span>
-                                      <strong style={{ opacity: 0.9 }}>({t.total_posts})</strong>
-                                    </span>
-                                  ))}
-
-                                  <button
-                                    type="button"
-                                    onClick={() => handleOpenTagModal({
-                                      reddit_account_id: acc.reddit_account_id,
-                                      reddit_username: acc.reddit_username,
-                                      user_name: acc.user_name,
-                                      user_email: acc.user_email,
-                                      assigned_tags: assignedTags
-                                    })}
-                                    style={{
-                                      display: 'inline-flex',
-                                      alignItems: 'center',
-                                      gap: '3px',
-                                      padding: '2px 6px',
-                                      borderRadius: '4px',
-                                      background: 'var(--bg-elevated)',
-                                      color: 'var(--text-secondary)',
-                                      border: '1px solid var(--border-medium)',
-                                      fontSize: '10px',
-                                      fontWeight: 500,
-                                      cursor: 'pointer'
-                                    }}
-                                    title="Change currently assigned subreddit tag"
-                                  >
-                                    <Tag size={10} />
-                                    <span>Edit</span>
-                                  </button>
+                              </div>
+                              {acc.reddit_karma !== null && (
+                                <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '2px' }}>
+                                  {acc.reddit_karma} Karma
                                 </div>
                               )}
                             </div>
-                          </td>
+                          </div>
 
-                          {/* 4. Past Subreddits */}
-                          <td style={{ padding: '14px 16px', maxWidth: '280px' }}>
-                            {pastSubs.length === 0 ? (
-                              <span style={{ fontSize: '11px', color: 'var(--text-muted)', fontStyle: 'italic' }}>
-                                None
-                              </span>
-                            ) : (
-                              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '5px' }}>
-                                {pastSubs.map(sub => (
-                                  <span
-                                    key={sub.subreddit_name}
-                                    style={{
-                                      fontSize: '11px',
-                                      fontWeight: 500,
-                                      padding: '2px 7px',
-                                      borderRadius: '6px',
-                                      background: 'rgba(255, 255, 255, 0.05)',
-                                      border: '1px solid var(--border-subtle)',
-                                      color: 'var(--text-secondary)',
-                                      display: 'inline-flex',
-                                      alignItems: 'center',
-                                      gap: '3px'
-                                    }}
-                                    title={`Past tasks posted in r/${sub.subreddit_name}`}
-                                  >
-                                    <span>r/{sub.subreddit_name}</span>
-                                    <strong style={{ opacity: 0.85, color: '#ff4500' }}>({sub.total_posts})</strong>
-                                  </span>
-                                ))}
+                          <button
+                            onClick={() => toggleAccountExpand(acc.reddit_account_id)}
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '4px',
+                              padding: '6px 10px',
+                              borderRadius: '8px',
+                              background: isExpanded ? 'rgba(255, 69, 0, 0.15)' : 'var(--bg-card)',
+                              color: isExpanded ? '#ff4500' : 'var(--text-primary)',
+                              border: isExpanded ? '1px solid rgba(255, 69, 0, 0.4)' : '1px solid var(--border-medium)',
+                              fontSize: '12px',
+                              fontWeight: 600,
+                              cursor: 'pointer',
+                              whiteSpace: 'nowrap',
+                              flexShrink: 0
+                            }}
+                          >
+                            {isExpanded ? <ChevronDown size={13} color="#ff4500" /> : <ChevronRight size={13} />}
+                            <span>{isExpanded ? 'Hide' : 'Details'}</span>
+                          </button>
+                        </div>
+
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', paddingTop: '8px', borderTop: '1px solid var(--border-subtle)' }}>
+                          <div>
+                            <div style={{ fontSize: '10px', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: '4px' }}>
+                              Current Subreddit(s)
+                            </div>
+                            {renderCurrentSubredditsCell(item)}
+                          </div>
+
+                          {pastSubs.length > 0 && (
+                            <div>
+                              <div style={{ fontSize: '10px', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: '4px' }}>
+                                Past Subreddits ({pastSubs.length})
                               </div>
-                            )}
-                          </td>
+                              {renderPastSubredditsChips(pastSubs)}
+                            </div>
+                          )}
+                        </div>
 
-                          {/* 5. View More Action */}
-                          <td style={{ padding: '14px 16px', textAlign: 'center', whiteSpace: 'nowrap' }}>
-                            <button
-                              onClick={() => toggleAccountExpand(acc.reddit_account_id)}
-                              style={{
-                                display: 'inline-flex',
-                                alignItems: 'center',
-                                gap: '6px',
-                                padding: '6px 13px',
-                                borderRadius: '8px',
-                                background: isExpanded ? 'rgba(255, 69, 0, 0.15)' : 'var(--bg-elevated)',
-                                color: isExpanded ? '#ff4500' : 'var(--text-primary)',
-                                border: isExpanded ? '1px solid rgba(255, 69, 0, 0.4)' : '1px solid var(--border-medium)',
-                                fontSize: '12px',
-                                fontWeight: 600,
-                                cursor: 'pointer',
-                                transition: 'all 0.15s ease'
-                              }}
-                              title="View all statistics and post details"
-                            >
-                              {isExpanded ? <ChevronDown size={14} color="#ff4500" /> : <ChevronRight size={14} />}
-                              <span>{isExpanded ? 'Hide Details' : 'View More'}</span>
-                            </button>
-                          </td>
-                        </tr>
-
-                        {/* Nested Drawer for this Account showing all stats and posts */}
-                        {isExpanded && (
-                          <tr style={{ background: 'rgba(0,0,0,0.25)' }}>
-                            <td colSpan={5} style={{ padding: '16px 22px 24px 22px' }}>
-                              <div style={{
-                                background: 'var(--bg-elevated)',
-                                borderRadius: '14px',
-                                border: '1px solid var(--border-medium)',
-                                padding: '18px',
-                                display: 'flex',
-                                flexDirection: 'column',
-                                gap: '14px'
-                              }}>
-                                {/* Stats Summary Cards (All columns kept under View More) */}
-                                <div style={{
-                                  display: 'grid',
-                                  gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))',
-                                  gap: '10px'
-                                }}>
-                                  <div style={{ background: 'var(--bg-card)', padding: '10px 14px', borderRadius: '10px', border: '1px solid var(--border-subtle)' }}>
-                                    <span style={{ fontSize: '11px', color: 'var(--text-muted)', display: 'block', marginBottom: '2px', textTransform: 'uppercase', letterSpacing: '0.04em', fontWeight: 600 }}>Total Posts</span>
-                                    <span style={{ fontSize: '16px', fontWeight: 700, color: '#ff4500' }}>{acc.total_posts}</span>
-                                  </div>
-                                  <div style={{ background: 'var(--bg-card)', padding: '10px 14px', borderRadius: '10px', border: '1px solid var(--border-subtle)' }}>
-                                    <span style={{ fontSize: '11px', color: 'var(--text-muted)', display: 'block', marginBottom: '2px', textTransform: 'uppercase', letterSpacing: '0.04em', fontWeight: 600 }}>Approved</span>
-                                    <span style={{ fontSize: '16px', fontWeight: 700, color: '#10b981' }}>{acc.approved_posts}</span>
-                                  </div>
-                                  <div style={{ background: 'var(--bg-card)', padding: '10px 14px', borderRadius: '10px', border: '1px solid var(--border-subtle)' }}>
-                                    <span style={{ fontSize: '11px', color: 'var(--text-muted)', display: 'block', marginBottom: '2px', textTransform: 'uppercase', letterSpacing: '0.04em', fontWeight: 600 }}>Pending</span>
-                                    <span style={{ fontSize: '16px', fontWeight: 700, color: '#f59e0b' }}>{acc.submitted_posts}</span>
-                                  </div>
-                                  <div style={{ background: 'var(--bg-card)', padding: '10px 14px', borderRadius: '10px', border: '1px solid var(--border-subtle)' }}>
-                                    <span style={{ fontSize: '11px', color: 'var(--text-muted)', display: 'block', marginBottom: '2px', textTransform: 'uppercase', letterSpacing: '0.04em', fontWeight: 600 }}>Rejected</span>
-                                    <span style={{ fontSize: '16px', fontWeight: 700, color: '#ef4444' }}>{acc.rejected_posts}</span>
-                                  </div>
-                                  <div style={{ background: 'var(--bg-card)', padding: '10px 14px', borderRadius: '10px', border: '1px solid var(--border-subtle)' }}>
-                                    <span style={{ fontSize: '11px', color: 'var(--text-muted)', display: 'block', marginBottom: '2px', textTransform: 'uppercase', letterSpacing: '0.04em', fontWeight: 600 }}>Total Earned</span>
-                                    <span style={{ fontSize: '16px', fontWeight: 700, color: '#10b981' }}>${acc.total_earned.toFixed(2)}</span>
-                                  </div>
-                                  <div style={{ background: 'var(--bg-card)', padding: '10px 14px', borderRadius: '10px', border: '1px solid var(--border-subtle)' }}>
-                                    <span style={{ fontSize: '11px', color: 'var(--text-muted)', display: 'block', marginBottom: '2px', textTransform: 'uppercase', letterSpacing: '0.04em', fontWeight: 600 }}>Last Activity</span>
-                                    <span style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-secondary)' }}>
-                                      {acc.last_post_date ? new Date(acc.last_post_date).toLocaleDateString() : 'N/A'}
-                                    </span>
-                                  </div>
-                                </div>
-
-                                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
-                                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                                    <span style={{ fontSize: '14px', fontWeight: 700, color: 'var(--text-primary)' }}>
-                                      All Post Tasks by u/{acc.reddit_username}
-                                    </span>
-                                    <span style={{
-                                      fontSize: '11px',
-                                      fontWeight: 600,
-                                      padding: '2px 8px',
-                                      borderRadius: '999px',
-                                      background: 'rgba(255,69,0,0.12)',
-                                      color: '#ff4500'
-                                    }}>
-                                      {acc.all_claims.length} total tasks since starting
-                                    </span>
-                                  </div>
-
-                                  {/* Subreddit breakdown chips in drawer */}
-                                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
-                                    {currentSubs.length > 0 && (
-                                      <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                                        <span style={{ fontSize: '11px', color: '#10b981', fontWeight: 600 }}>Current:</span>
-                                        {currentSubs.map(s => (
-                                          <span
-                                            key={s.id}
-                                            style={{
-                                              fontSize: '11px',
-                                              fontWeight: 600,
-                                              padding: '2px 7px',
-                                              borderRadius: '6px',
-                                              background: 'rgba(16, 185, 129, 0.12)',
-                                              color: '#10b981',
-                                              border: '1px solid rgba(16, 185, 129, 0.25)'
-                                            }}
-                                          >
-                                            r/{s.name} ({s.total_posts})
-                                          </span>
-                                        ))}
-                                      </div>
-                                    )}
-
-                                    {pastSubs.length > 0 && (
-                                      <div style={{ display: 'flex', alignItems: 'center', gap: '4px', marginLeft: currentSubs.length > 0 ? '8px' : '0' }}>
-                                        <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>Past:</span>
-                                        {pastSubs.map(s => (
-                                          <span
-                                            key={s.subreddit_name}
-                                            style={{
-                                              fontSize: '11px',
-                                              fontWeight: 500,
-                                              padding: '2px 7px',
-                                              borderRadius: '6px',
-                                              background: 'rgba(255,255,255,0.06)',
-                                              color: 'var(--text-secondary)'
-                                            }}
-                                          >
-                                            r/{s.subreddit_name} ({s.total_posts})
-                                          </span>
-                                        ))}
-                                      </div>
-                                    )}
-                                  </div>
-                                </div>
-
-                                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                                  {acc.all_claims.map((claim) => {
-                                    const isCurrent = currentTagNamesSet.has(claim.effective_subreddit.toLowerCase().replace(/^r\//i, '').trim());
-
-                                    return (
-                                      <div
-                                        key={claim.id}
-                                        style={{
-                                          padding: '12px 16px',
-                                          borderRadius: '10px',
-                                          background: 'var(--bg-card)',
-                                          border: isCurrent ? '1px solid rgba(16, 185, 129, 0.25)' : '1px solid var(--border-subtle)',
-                                          display: 'flex',
-                                          alignItems: 'center',
-                                          justifyContent: 'space-between',
-                                          flexWrap: 'wrap',
-                                          gap: '12px'
-                                        }}
-                                      >
-                                        {/* Subreddit badge & Task details */}
-                                        <div style={{ display: 'flex', flexDirection: 'column', gap: '5px', maxWidth: '65%' }}>
-                                          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                                            <span style={{
-                                              fontSize: '11px',
-                                              fontWeight: 700,
-                                              padding: '2px 8px',
-                                              borderRadius: '6px',
-                                              background: isCurrent ? 'rgba(16, 185, 129, 0.15)' : 'rgba(255, 69, 0, 0.15)',
-                                              color: isCurrent ? '#10b981' : '#ff4500',
-                                              border: isCurrent ? '1px solid rgba(16, 185, 129, 0.3)' : '1px solid rgba(255, 69, 0, 0.3)',
-                                              display: 'inline-flex',
-                                              alignItems: 'center',
-                                              gap: '4px'
-                                            }} title={isCurrent ? 'Current active subreddit' : 'Past subreddit'}>
-                                              <span>r/{claim.effective_subreddit}</span>
-                                              <span style={{ fontSize: '9px', opacity: 0.8, textTransform: 'uppercase' }}>
-                                                {isCurrent ? 'Current' : 'Past'}
-                                              </span>
-                                            </span>
-
-                                            <span style={{
-                                              fontSize: '10px',
-                                              fontWeight: 600,
-                                              padding: '2px 6px',
-                                              borderRadius: '4px',
-                                              background: 'rgba(255,255,255,0.08)',
-                                              color: 'var(--text-secondary)',
-                                              textTransform: 'uppercase'
-                                            }}>
-                                              {claim.task_type}
-                                            </span>
-
-                                            <span style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-primary)' }}>
-                                              {claim.task_title}
-                                            </span>
-                                          </div>
-
-                                          {claim.reddit_url && (
-                                            <a
-                                              href={claim.reddit_url}
-                                              target="_blank"
-                                              rel="noreferrer"
-                                              style={{
-                                                fontSize: '12px',
-                                                color: '#ff4500',
-                                                textDecoration: 'none',
-                                                display: 'inline-flex',
-                                                alignItems: 'center',
-                                                gap: '4px',
-                                                wordBreak: 'break-all'
-                                              }}
-                                            >
-                                              <ExternalLink size={11} />
-                                              View on Reddit ↗
-                                            </a>
-                                          )}
-
-                                          {claim.admin_notes && (
-                                            <span style={{ fontSize: '11px', color: '#ef4444' }}>
-                                              Note: {claim.admin_notes}
-                                            </span>
-                                          )}
-                                        </div>
-
-                                        {/* Date, Status, Payout */}
-                                        <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
-                                          <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
-                                            {claim.submitted_at ? new Date(claim.submitted_at).toLocaleString() : 'Claimed'}
-                                          </span>
-
-                                          <span style={{
-                                            fontSize: '11px',
-                                            fontWeight: 600,
-                                            padding: '3px 8px',
-                                            borderRadius: '6px',
-                                            background:
-                                              claim.status === 'approved' ? 'rgba(16, 185, 129, 0.15)' :
-                                              claim.status === 'submitted' ? 'rgba(245, 158, 11, 0.15)' :
-                                              claim.status === 'rejected' ? 'rgba(239, 68, 68, 0.15)' : 'rgba(255,255,255,0.08)',
-                                            color:
-                                              claim.status === 'approved' ? '#10b981' :
-                                              claim.status === 'submitted' ? '#f59e0b' :
-                                              claim.status === 'rejected' ? '#ef4444' : 'var(--text-muted)',
-                                            textTransform: 'capitalize'
-                                          }}>
-                                            {claim.status}
-                                          </span>
-
-                                          <span style={{ fontSize: '13px', fontWeight: 700, color: '#10b981' }}>
-                                            ${(claim.payment_amount + claim.bonus_amount).toFixed(2)}
-                                          </span>
-                                        </div>
-                                      </div>
-                                    );
-                                  })}
-                                </div>
-                              </div>
-                            </td>
-                          </tr>
-                        )}
-                      </React.Fragment>
+                        {isExpanded && renderAccountDetailsDrawer(acc, currentSubs, pastSubs, currentTagNamesSet)}
+                      </div>
                     );
                   })}
-                </tbody>
-              </table>
-            </div>
-          )}
+                </div>
+              </>
+            );
+          })()}
         </div>
       )}
 
@@ -2139,95 +2437,156 @@ export default function SubredditPostStats({ initialData }: Props) {
           background: 'var(--bg-card)',
           borderRadius: '16px',
           border: '1px solid var(--border-subtle)',
-          overflow: 'hidden'
+          overflow: 'hidden',
+          minWidth: 0
         }}>
-          <div style={{ padding: '16px 20px', borderBottom: '1px solid var(--border-subtle)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <div style={{ padding: '16px 20px', borderBottom: '1px solid var(--border-subtle)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px', background: 'var(--bg-elevated)' }}>
             <span style={{ fontSize: '14px', fontWeight: 600, color: 'var(--text-primary)' }}>
               All Reddit Submissions Feed ({filteredClaims.length} records)
             </span>
           </div>
 
-          <div style={{ overflowX: 'auto' }}>
-            <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '13px' }}>
-              <thead>
-                <tr style={{ background: 'var(--bg-elevated)', borderBottom: '1px solid var(--border-subtle)', color: 'var(--text-secondary)' }}>
-                  <th style={{ padding: '12px 16px', fontWeight: 600 }}>Subreddit</th>
-                  <th style={{ padding: '12px 16px', fontWeight: 600 }}>Reddit Account</th>
-                  <th style={{ padding: '12px 16px', fontWeight: 600 }}>Worker</th>
-                  <th style={{ padding: '12px 16px', fontWeight: 600 }}>Task Title & Link</th>
-                  <th style={{ padding: '12px 16px', fontWeight: 600, textAlign: 'center' }}>Status</th>
-                  <th style={{ padding: '12px 16px', fontWeight: 600, textAlign: 'right' }}>Payout</th>
-                  <th style={{ padding: '12px 16px', fontWeight: 600, textAlign: 'right' }}>Date</th>
-                </tr>
-              </thead>
-              <tbody>
-                {filteredClaims.map((c) => (
-                  <tr key={c.id} style={{ borderBottom: '1px solid var(--border-subtle)' }}>
-                    <td style={{ padding: '12px 16px' }}>
-                      <span style={{ fontWeight: 600, color: '#ff4500' }}>
-                        r/{c.effective_subreddit}
-                      </span>
-                    </td>
-                    <td style={{ padding: '12px 16px' }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                        <span style={{ fontWeight: 600, color: 'var(--text-primary)' }}>u/{c.reddit_username}</span>
-                        {c.reddit_profile_link && (
-                          <a href={c.reddit_profile_link} target="_blank" rel="noreferrer" style={{ color: '#ff4500' }}>
-                            <ExternalLink size={11} />
-                          </a>
-                        )}
-                      </div>
-                    </td>
-                    <td style={{ padding: '12px 16px' }}>
-                      <span style={{ color: 'var(--text-secondary)' }}>{c.user_name}</span>
-                    </td>
-                    <td style={{ padding: '12px 16px', maxWidth: '300px' }}>
-                      <div style={{ display: 'flex', flexDirection: 'column' }}>
-                        <span style={{ fontWeight: 500, color: 'var(--text-primary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                          {c.task_title}
+          {filteredClaims.length === 0 ? (
+            <div style={{ padding: '48px 20px', textAlign: 'center', color: 'var(--text-muted)' }}>
+              <AlertCircle size={32} style={{ margin: '0 auto 10px auto', opacity: 0.6 }} />
+              <div style={{ fontSize: '15px', fontWeight: 600, color: 'var(--text-primary)' }}>No submissions found</div>
+              <div style={{ fontSize: '12px', marginTop: '4px' }}>Try clearing or changing your filters above.</div>
+            </div>
+          ) : (
+            <>
+              <div className="admin-desktop-table">
+                <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '13px' }}>
+                  <thead>
+                    <tr style={{ background: 'var(--bg-elevated)', borderBottom: '1px solid var(--border-subtle)', color: 'var(--text-secondary)' }}>
+                      <th style={{ padding: '12px 16px', fontWeight: 600 }}>Subreddit</th>
+                      <th style={{ padding: '12px 16px', fontWeight: 600 }}>Reddit Account</th>
+                      <th style={{ padding: '12px 16px', fontWeight: 600 }}>Worker</th>
+                      <th style={{ padding: '12px 16px', fontWeight: 600 }}>Task Title & Link</th>
+                      <th style={{ padding: '12px 16px', fontWeight: 600, textAlign: 'center' }}>Status</th>
+                      <th style={{ padding: '12px 16px', fontWeight: 600, textAlign: 'right' }}>Payout</th>
+                      <th style={{ padding: '12px 16px', fontWeight: 600, textAlign: 'right' }}>Date</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredClaims.map((c) => {
+                      const badge = getStatusBadgeColors(c.status);
+                      return (
+                        <tr key={c.id} style={{ borderBottom: '1px solid var(--border-subtle)' }}>
+                          <td style={{ padding: '12px 16px', verticalAlign: 'top' }}>
+                            <span style={{ fontWeight: 600, color: '#ff4500' }}>
+                              r/{c.effective_subreddit}
+                            </span>
+                          </td>
+                          <td style={{ padding: '12px 16px', verticalAlign: 'top' }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                              <span style={{ fontWeight: 600, color: 'var(--text-primary)' }}>u/{c.reddit_username}</span>
+                              {c.reddit_profile_link && (
+                                <a href={c.reddit_profile_link} target="_blank" rel="noreferrer" style={{ color: '#ff4500' }}>
+                                  <ExternalLink size={11} />
+                                </a>
+                              )}
+                            </div>
+                          </td>
+                          <td style={{ padding: '12px 16px', verticalAlign: 'top' }}>
+                            <span style={{ color: 'var(--text-secondary)' }}>{c.user_name}</span>
+                          </td>
+                          <td style={{ padding: '12px 16px', maxWidth: '300px', verticalAlign: 'top' }}>
+                            <div style={{ display: 'flex', flexDirection: 'column' }}>
+                              <span style={{ fontWeight: 500, color: 'var(--text-primary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                                {c.task_title}
+                              </span>
+                              {c.reddit_url && (
+                                <a
+                                  href={c.reddit_url}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  style={{ color: '#ff4500', fontSize: '11px', textDecoration: 'none', display: 'flex', alignItems: 'center', gap: '3px' }}
+                                >
+                                  <ExternalLink size={10} />
+                                  View on Reddit ↗
+                                </a>
+                              )}
+                            </div>
+                          </td>
+                          <td style={{ padding: '12px 16px', textAlign: 'center', verticalAlign: 'top' }}>
+                            <span style={{
+                              fontSize: '11px',
+                              fontWeight: 600,
+                              padding: '2px 8px',
+                              borderRadius: '6px',
+                              background: badge.bg,
+                              color: badge.color,
+                              textTransform: 'capitalize'
+                            }}>
+                              {c.status}
+                            </span>
+                          </td>
+                          <td style={{ padding: '12px 16px', textAlign: 'right', verticalAlign: 'top', fontWeight: 600, color: '#10b981' }}>
+                            ${(c.payment_amount + c.bonus_amount).toFixed(2)}
+                          </td>
+                          <td style={{ padding: '12px 16px', textAlign: 'right', verticalAlign: 'top', color: 'var(--text-muted)', fontSize: '12px' }}>
+                            {c.submitted_at ? new Date(c.submitted_at).toLocaleDateString() : 'N/A'}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+
+              <div className="admin-mobile-cards" style={{ padding: '12px' }}>
+                {filteredClaims.map((c) => {
+                  const badge = getStatusBadgeColors(c.status);
+                  return (
+                    <div key={c.id} className="admin-card-item" style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
+                        <span style={{ fontSize: '12px', fontWeight: 700, color: '#ff4500' }}>
+                          r/{c.effective_subreddit}
                         </span>
-                        {c.reddit_url && (
-                          <a
-                            href={c.reddit_url}
-                            target="_blank"
-                            rel="noreferrer"
-                            style={{ color: '#ff4500', fontSize: '11px', textDecoration: 'none', display: 'flex', alignItems: 'center', gap: '3px' }}
-                          >
-                            <ExternalLink size={10} />
-                            View on Reddit ↗
-                          </a>
-                        )}
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                          <span style={{
+                            fontSize: '11px',
+                            fontWeight: 600,
+                            padding: '2px 8px',
+                            borderRadius: '6px',
+                            background: badge.bg,
+                            color: badge.color,
+                            textTransform: 'capitalize'
+                          }}>
+                            {c.status}
+                          </span>
+                          <span style={{ fontSize: '13px', fontWeight: 700, color: '#10b981' }}>
+                            ${(c.payment_amount + c.bonus_amount).toFixed(2)}
+                          </span>
+                        </div>
                       </div>
-                    </td>
-                    <td style={{ padding: '12px 16px', textAlign: 'center' }}>
-                      <span style={{
-                        fontSize: '11px',
-                        fontWeight: 600,
-                        padding: '2px 8px',
-                        borderRadius: '6px',
-                        background:
-                          c.status === 'approved' ? 'rgba(16, 185, 129, 0.15)' :
-                          c.status === 'submitted' ? 'rgba(245, 158, 11, 0.15)' :
-                          c.status === 'rejected' ? 'rgba(239, 68, 68, 0.15)' : 'rgba(255,255,255,0.08)',
-                        color:
-                          c.status === 'approved' ? '#10b981' :
-                          c.status === 'submitted' ? '#f59e0b' :
-                          c.status === 'rejected' ? '#ef4444' : 'var(--text-muted)'
-                      }}>
-                        {c.status}
-                      </span>
-                    </td>
-                    <td style={{ padding: '12px 16px', textAlign: 'right', fontWeight: 600, color: '#10b981' }}>
-                      ${(c.payment_amount + c.bonus_amount).toFixed(2)}
-                    </td>
-                    <td style={{ padding: '12px 16px', textAlign: 'right', color: 'var(--text-muted)', fontSize: '12px' }}>
-                      {c.submitted_at ? new Date(c.submitted_at).toLocaleDateString() : 'N/A'}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+
+                      <div style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-primary)', wordBreak: 'break-word' }}>
+                        {c.task_title}
+                      </div>
+
+                      {c.reddit_url && (
+                        <a
+                          href={c.reddit_url}
+                          target="_blank"
+                          rel="noreferrer"
+                          style={{ color: '#ff4500', fontSize: '12px', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+                        >
+                          <ExternalLink size={11} />
+                          View on Reddit ↗
+                        </a>
+                      )}
+
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '6px', paddingTop: '6px', borderTop: '1px solid var(--border-subtle)', fontSize: '11px', color: 'var(--text-muted)' }}>
+                        <span>u/{c.reddit_username} • {c.user_name}</span>
+                        <span>{c.submitted_at ? new Date(c.submitted_at).toLocaleDateString() : 'N/A'}</span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </>
+          )}
         </div>
       )}
 
@@ -2281,7 +2640,7 @@ export default function SubredditPostStats({ initialData }: Props) {
             >
               {/* Modal Header */}
               <div style={{
-                padding: '20px 24px',
+                padding: '16px 20px',
                 borderBottom: '1px solid var(--border-subtle)',
                 display: 'flex',
                 alignItems: 'flex-start',
@@ -2289,10 +2648,10 @@ export default function SubredditPostStats({ initialData }: Props) {
                 gap: '12px',
                 background: 'var(--bg-elevated)'
               }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0, flex: 1 }}>
                   <div style={{
-                    width: '42px',
-                    height: '42px',
+                    width: '40px',
+                    height: '40px',
                     borderRadius: '12px',
                     background: 'rgba(255, 69, 0, 0.12)',
                     border: '1px solid rgba(255, 69, 0, 0.28)',
@@ -2304,16 +2663,16 @@ export default function SubredditPostStats({ initialData }: Props) {
                   }}>
                     <Tag size={20} />
                   </div>
-                  <div>
-                    <h3 style={{ fontSize: '18px', fontWeight: 700, color: 'var(--text-primary)', margin: 0, lineHeight: 1.25 }}>
+                  <div style={{ minWidth: 0 }}>
+                    <h3 style={{ fontSize: '17px', fontWeight: 700, color: 'var(--text-primary)', margin: 0, lineHeight: 1.25 }}>
                       Manage Subreddit Tags
                     </h3>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginTop: '4px', flexWrap: 'wrap' }}>
-                      <span style={{ fontSize: '13px', fontWeight: 600, color: '#ff4500' }}>
+                      <span style={{ fontSize: '13px', fontWeight: 600, color: '#ff4500', wordBreak: 'break-word' }}>
                         u/{tagModalAccount.reddit_username}
                       </span>
                       <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>•</span>
-                      <span style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>
+                      <span style={{ fontSize: '12px', color: 'var(--text-secondary)', wordBreak: 'break-all' }}>
                         {tagModalAccount.user_name} ({tagModalAccount.user_email})
                       </span>
                     </div>
@@ -2480,7 +2839,7 @@ export default function SubredditPostStats({ initialData }: Props) {
                   </div>
 
                   {/* Quick Create New Tag */}
-                  <div style={{ display: 'flex', gap: '8px' }}>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
                     <input
                       type="text"
                       placeholder="Create new subreddit tag (e.g. AskReddit)..."
@@ -2493,7 +2852,8 @@ export default function SubredditPostStats({ initialData }: Props) {
                         }
                       }}
                       style={{
-                        flex: 1,
+                        flex: '1 1 180px',
+                        minWidth: 0,
                         padding: '10px 14px',
                         borderRadius: '10px',
                         background: 'var(--bg-elevated)',
@@ -2591,12 +2951,13 @@ export default function SubredditPostStats({ initialData }: Props) {
 
               {/* Modal Footer */}
               <div style={{
-                padding: '16px 24px',
+                padding: '14px 20px',
                 borderTop: '1px solid var(--border-subtle)',
                 background: 'var(--bg-elevated)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'space-between',
+                flexWrap: 'wrap',
                 gap: '12px'
               }}>
                 <span style={{ fontSize: '13px', fontWeight: 500, color: 'var(--text-secondary)' }}>
@@ -2663,10 +3024,11 @@ export default function SubredditPostStats({ initialData }: Props) {
             exit={{ opacity: 0, y: 20, scale: 0.95 }}
             style={{
               position: 'fixed',
-              bottom: '24px',
-              right: '24px',
+              bottom: '20px',
+              right: '16px',
+              maxWidth: 'calc(100vw - 32px)',
               zIndex: 1100,
-              padding: '12px 18px',
+              padding: '12px 16px',
               borderRadius: '10px',
               background: toastMsg.type === 'error' ? '#ef4444' : '#10b981',
               color: '#ffffff',
