@@ -10,15 +10,18 @@ import { useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, Suspense } from 'react';
 import { login, signup, requestPasswordReset } from './actions';
+import { createClient } from '@/utils/supabase/client';
 
 function AuthPageContent() {
   const [showPassword, setShowPassword] = useState(false);
   const [isLogin, setIsLogin] = useState(true);
   const [isForgotPassword, setIsForgotPassword] = useState(false);
+  const [referralCode, setReferralCode] = useState('');
   const [error, setError] = useState<string | null>(null);
 
   const [message, setMessage] = useState<string | null>(null);
   const [isPending, setIsPending] = useState(false);
+  const [isGooglePending, setIsGooglePending] = useState(false);
   const router = useRouter();
   const searchParams = useSearchParams();
 
@@ -27,14 +30,16 @@ function AuthPageContent() {
     const tabParam = searchParams.get('tab');
     const hash = typeof window !== 'undefined' ? window.location.hash : '';
     
-    if (tabParam === 'forgot' || errParam === 'otp_expired' || hash.includes('otp_expired') || hash.includes('access_denied')) {
+    if (tabParam === 'forgot' || errParam === 'otp_expired' || hash.includes('otp_expired')) {
       setIsForgotPassword(true);
       setIsLogin(false);
       setError("Your password reset link is invalid or has expired. Please enter your email below to request a new link.");
     } else if (errParam === 'profile_not_found') {
       setError("Your login succeeded, but no profile was found in the database. Please contact an admin or make sure your database trigger completed successfully.");
     } else if (errParam === 'auth_callback_failed') {
-      setError("Authentication link was invalid or has expired. Please try again.");
+      setError("Authentication failed or link expired. Please try again.");
+    } else if (errParam === 'access_denied') {
+      setError("Google sign-in was cancelled or denied. Please try again.");
     } else if (errParam) {
       setError(`Authentication error: ${errParam}`);
     }
@@ -55,6 +60,50 @@ function AuthPageContent() {
 
   const isClient = searchParams.get('role') === 'client';
   const isClientSignup = isClient && !isLogin && !isForgotPassword;
+
+  const handleGoogleAuth = async () => {
+    setError(null);
+    setMessage(null);
+    setIsPending(true);
+    setIsGooglePending(true);
+
+    try {
+      const supabase = createClient();
+
+      if (!isLogin && isClient) {
+        document.cookie = 'cfe_oauth_role=client; Path=/; Max-Age=600; SameSite=Lax';
+      } else {
+        document.cookie = 'cfe_oauth_role=; Path=/; Max-Age=0; SameSite=Lax';
+      }
+
+      const cleanRef = referralCode.trim().toUpperCase();
+      if (!isLogin && cleanRef) {
+        document.cookie = `cfe_oauth_ref=${encodeURIComponent(cleanRef)}; Path=/; Max-Age=600; SameSite=Lax`;
+      } else {
+        document.cookie = 'cfe_oauth_ref=; Path=/; Max-Age=0; SameSite=Lax';
+      }
+
+      const { error: oauthError } = await supabase.auth.signInWithOAuth({
+        provider: 'google',
+        options: {
+          redirectTo: `${window.location.origin}/api/auth/callback?next=/dashboard`,
+          queryParams: {
+            prompt: 'select_account',
+          },
+        },
+      });
+
+      if (oauthError) {
+        setError(oauthError.message || 'Failed to start Google sign-in.');
+        setIsPending(false);
+        setIsGooglePending(false);
+      }
+    } catch (e) {
+      setError('An unexpected error occurred: ' + String(e));
+      setIsPending(false);
+      setIsGooglePending(false);
+    }
+  };
 
   return (
     <div style={{ 
@@ -403,7 +452,14 @@ function AuthPageContent() {
                     <span style={{ fontSize: '11px', color: 'var(--text-muted)', fontWeight: 400, fontStyle: 'italic' }}>(optional)</span>
                   </label>
                   <div style={{ position: 'relative' }}>
-                    <input type="text" name="referralCode" placeholder="Enter referral code if you have one" maxLength={8} style={{ 
+                    <input
+                      type="text"
+                      name="referralCode"
+                      value={referralCode}
+                      onChange={(e) => setReferralCode(e.target.value)}
+                      placeholder="Enter referral code if you have one"
+                      maxLength={8}
+                      style={{ 
                       width: '100%', 
                       backgroundColor: 'var(--bg-elevated)', 
                       border: '1px solid var(--border-subtle)', 
@@ -520,6 +576,61 @@ function AuthPageContent() {
               </button>
             </motion.form>
           </AnimatePresence>
+
+          {!isForgotPassword && (
+            <div style={{ marginTop: '16px', display: 'flex', flexDirection: 'column', gap: '16px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                <div style={{ flex: 1, height: '1px', backgroundColor: 'var(--border-subtle)' }} />
+                <span style={{ fontSize: '12px', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.06em', fontWeight: 500 }}>
+                  or
+                </span>
+                <div style={{ flex: 1, height: '1px', backgroundColor: 'var(--border-subtle)' }} />
+              </div>
+
+              <button
+                type="button"
+                onClick={handleGoogleAuth}
+                disabled={isPending}
+                style={{
+                  width: '100%',
+                  padding: '12px 16px',
+                  backgroundColor: 'var(--bg-elevated)',
+                  color: 'var(--text-primary)',
+                  border: '1px solid var(--border-medium)',
+                  borderRadius: '8px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '10px',
+                  fontSize: '14px',
+                  fontWeight: 600,
+                  cursor: isPending ? 'not-allowed' : 'pointer',
+                  opacity: isPending ? 0.7 : 1,
+                  transition: 'background-color 0.2s, border-color 0.2s'
+                }}
+                onMouseOver={(e) => {
+                  if (!isPending) {
+                    e.currentTarget.style.backgroundColor = 'var(--bg-secondary)';
+                    e.currentTarget.style.borderColor = 'var(--text-muted)';
+                  }
+                }}
+                onMouseOut={(e) => {
+                  if (!isPending) {
+                    e.currentTarget.style.backgroundColor = 'var(--bg-elevated)';
+                    e.currentTarget.style.borderColor = 'var(--border-medium)';
+                  }
+                }}
+              >
+                <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+                  <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z" />
+                  <path fill="#34A853" d="M12 24c3.3 0 6.08-1.09 8.105-2.96l-3.88-3.05c-1.09.73-2.48 1.16-4.225 1.16-3.25 0-6.01-2.19-6.99-5.14H1.01v3.14C3.05 21.2 7.21 24 12 24Z" />
+                  <path fill="#FBBC05" d="M5.01 14.01c-.25-.73-.39-1.51-.39-2.31s.14-1.58.39-2.31V6.25H1.01C.37 7.52 0 8.95 0 11.7s.37 4.18 1.01 5.45l4-3.14Z" />
+                  <path fill="#EA4335" d="M12 4.75c1.8 0 3.41.62 4.68 1.84l3.51-3.51C18.07 1.19 15.3 0 12 0 7.21 0 3.05 2.8 1.01 6.85l4 3.14c.98-2.95 3.74-5.24 6.99-5.24Z" />
+                </svg>
+                <span>{isGooglePending ? 'Redirecting to Google...' : 'Continue with Google'}</span>
+              </button>
+            </div>
+          )}
 
           <div style={{ marginTop: '28px', textAlign: 'center', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '14px' }}>
             {isForgotPassword ? (
@@ -688,7 +799,9 @@ function AuthPageContent() {
           `}</style>
           <h3 style={{ color: 'var(--text-primary)', fontSize: '18px', fontWeight: 700, margin: 0 }}>Please wait</h3>
           <p style={{ color: 'var(--text-muted)', fontSize: '14px', margin: 0 }}>
-            {isForgotPassword ? 'Sending reset link...' : (isLogin ? 'Signing you in...' : 'Setting up your profile...')}
+            {isGooglePending
+              ? 'Redirecting to Google...'
+              : (isForgotPassword ? 'Sending reset link...' : (isLogin ? 'Signing you in...' : 'Setting up your profile...'))}
           </p>
         </div>
       )}

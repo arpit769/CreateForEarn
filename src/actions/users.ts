@@ -182,7 +182,7 @@ export async function getCurrentUserProfileSlim() {
     const newUserData = {
       id: user.id,
       email: user.email || '',
-      full_name: user.user_metadata?.full_name || user.email?.split('@')[0] || 'User',
+      full_name: user.user_metadata?.full_name || user.user_metadata?.name || user.email?.split('@')[0] || 'User',
       role: 'worker',
       status: 'pending_approval'
     };
