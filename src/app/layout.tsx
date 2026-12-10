@@ -15,6 +15,7 @@ const inter = Inter({
   fallback: ['system-ui', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'Roboto', 'sans-serif'],
 });
 
+
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
