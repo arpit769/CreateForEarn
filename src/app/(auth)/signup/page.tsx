@@ -12,6 +12,8 @@ import { useEffect, Suspense } from 'react';
 import { login, signup, requestPasswordReset } from './actions';
 import { createClient } from '@/utils/supabase/client';
 
+const SHOW_GOOGLE_AUTH = false;
+
 function AuthPageContent() {
   const [showPassword, setShowPassword] = useState(false);
   const [isLogin, setIsLogin] = useState(true);
@@ -577,7 +579,7 @@ function AuthPageContent() {
             </motion.form>
           </AnimatePresence>
 
-          {!isForgotPassword && (
+          {SHOW_GOOGLE_AUTH && !isForgotPassword && (
             <div style={{ marginTop: '16px', display: 'flex', flexDirection: 'column', gap: '16px' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
                 <div style={{ flex: 1, height: '1px', backgroundColor: 'var(--border-subtle)' }} />
