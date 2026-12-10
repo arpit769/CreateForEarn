@@ -22,6 +22,7 @@ import {
 import { getRedditUsername } from '@/utils/reddit';
 import { LinkedInNavIcon } from '@/utils/linkedin';
 import { FacebookIcon } from '@/utils/facebook';
+import { getWorkerSidebarTaskCounts, type WorkerSidebarTaskCounts } from '@/actions/tasks';
 
 
 const getStatusDisplay = (status: string) => {
@@ -35,12 +36,29 @@ const getStatusDisplay = (status: string) => {
   }
 };
 
-export default function Sidebar({ role, profile: initialProfile }: { role?: 'admin' | 'worker' | 'client'; profile?: any }) {
+export default function Sidebar({
+  role,
+  profile: initialProfile,
+  initialTaskCounts = null,
+}: {
+  role?: 'admin' | 'worker' | 'client';
+  profile?: any;
+  initialTaskCounts?: WorkerSidebarTaskCounts | null;
+}) {
   const pathname = usePathname();
   const [isOpen, setIsOpen] = useState(false);
   const [isPending, setIsPending] = useState(false);
   const [profile, setProfile] = useState(initialProfile);
+  const [liveCountsState, setLiveCountsState] = useState<{
+    counts: WorkerSidebarTaskCounts;
+    forInitial: WorkerSidebarTaskCounts | null;
+  } | null>(null);
   const [isSwitching, setIsSwitching] = useState(false);
+  const hasMountedRef = useRef(false);
+  const taskCounts =
+    liveCountsState && liveCountsState.forInitial === initialTaskCounts
+      ? liveCountsState.counts
+      : initialTaskCounts;
   
   // Shrinkable Switcher States
   const [isAccountSwitcherOpen, setIsAccountSwitcherOpen] = useState(false);
@@ -240,14 +258,14 @@ export default function Sidebar({ role, profile: initialProfile }: { role?: 'adm
     {
       label: 'Tasks',
       items: [
-        { name: 'Reddit Tasks', href: '/worker/available-tasks', icon: <RedditNavIcon size={18} /> },
-        { name: 'YouTube Tasks', href: '/worker/youtube-tasks', icon: <YouTubeNavIcon size={18} /> },
-        { name: 'X Tasks', href: '/worker/x-tasks', icon: <XNavIcon size={15} /> },
-        { name: 'Quora Tasks', href: '/worker/quora-tasks', icon: <QuoraNavIcon size={16} /> },
-        { name: 'Instagram Tasks', href: '/worker/instagram-tasks', icon: <InstagramNavIcon size={16} /> },
-        { name: 'LinkedIn Tasks', href: '/worker/linkedin-tasks', icon: <LinkedInNavIcon size={16} /> },
-        { name: 'Facebook Tasks', href: '/worker/facebook-tasks', icon: <FacebookNavIcon size={16} /> },
-        { name: 'Karma Farm', href: '/worker/karma-farm', icon: <RedditNavIcon size={18} /> },
+        { name: 'Reddit Tasks', href: '/worker/available-tasks', icon: <RedditNavIcon size={18} />, badge: taskCounts?.reddit },
+        { name: 'YouTube Tasks', href: '/worker/youtube-tasks', icon: <YouTubeNavIcon size={18} />, badge: taskCounts?.youtube },
+        { name: 'X Tasks', href: '/worker/x-tasks', icon: <XNavIcon size={15} />, badge: taskCounts?.x },
+        { name: 'Quora Tasks', href: '/worker/quora-tasks', icon: <QuoraNavIcon size={16} />, badge: taskCounts?.quora },
+        { name: 'Instagram Tasks', href: '/worker/instagram-tasks', icon: <InstagramNavIcon size={16} />, badge: taskCounts?.instagram },
+        { name: 'LinkedIn Tasks', href: '/worker/linkedin-tasks', icon: <LinkedInNavIcon size={16} />, badge: taskCounts?.linkedin },
+        { name: 'Facebook Tasks', href: '/worker/facebook-tasks', icon: <FacebookNavIcon size={16} />, badge: taskCounts?.facebook },
+        { name: 'Karma Farm', href: '/worker/karma-farm', icon: <RedditNavIcon size={18} />, badge: taskCounts?.karma_farm },
         { name: 'My Tasks', href: '/worker/my-tasks', icon: <ClipboardList size={18} /> },
       ],
     },
@@ -281,6 +299,28 @@ export default function Sidebar({ role, profile: initialProfile }: { role?: 'adm
   const isClientContext = pathname?.startsWith('/client') || role === 'client';
   const isWorkerContext = !isClientContext && (pathname?.startsWith('/worker') || role === 'worker');
   const isAdminContext = !isClientContext && !isWorkerContext;
+
+  // Refresh worker task counts on subsequent route navigations (initial render uses SSR initialTaskCounts)
+  useEffect(() => {
+    if (!isWorkerContext) return;
+    if (!hasMountedRef.current) {
+      hasMountedRef.current = true;
+      return;
+    }
+
+    let cancelled = false;
+    getWorkerSidebarTaskCounts()
+      .then((counts) => {
+        if (!cancelled) {
+          setLiveCountsState({ counts, forInitial: initialTaskCounts });
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isWorkerContext, pathname, initialTaskCounts]);
 
   const currentRole = isClientContext ? 'client' : (isAdminContext ? 'admin' : 'worker');
   const navSections = isClientContext ? clientNavSections : (isAdminContext ? adminNavSections : workerNavSections);
@@ -566,20 +606,25 @@ export default function Sidebar({ role, profile: initialProfile }: { role?: 'adm
                   )}
                   <span style={{ fontSize: '16px', width: '22px', textAlign: 'center' }}>{item.icon}</span>
                   <span style={{ flex: 1 }}>{item.name}</span>
-                  {item.badge && (
-                    <span style={{
-                      background: 'rgba(239, 68, 68, 0.15)',
-                      color: '#f87171',
-                      fontSize: '11px',
-                      fontWeight: 700,
-                      padding: '2px 7px',
-                      borderRadius: '6px',
-                      minWidth: '22px',
-                      textAlign: 'center',
-                    }}>
-                      {item.badge}
-                    </span>
-                  )}
+                  {item.badge !== undefined && item.badge !== null && (() => {
+                    const hasCount = typeof item.badge === 'number' ? item.badge > 0 : Boolean(item.badge);
+                    return (
+                      <span style={{
+                        background: hasCount ? 'rgba(124, 58, 237, 0.15)' : 'var(--bg-elevated)',
+                        color: hasCount ? '#7c3aed' : 'var(--text-muted)',
+                        border: hasCount ? '1px solid rgba(124, 58, 237, 0.25)' : '1px solid var(--border-subtle)',
+                        fontSize: '11px',
+                        fontWeight: 700,
+                        padding: '2px 7px',
+                        borderRadius: '6px',
+                        minWidth: '22px',
+                        textAlign: 'center',
+                        lineHeight: 1.2,
+                      }}>
+                        {item.badge}
+                      </span>
+                    );
+                  })()}
                 </Link>
               );
             })}

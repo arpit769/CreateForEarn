@@ -526,12 +526,35 @@ async function releaseExpiredClaims(supabase: any) {
 }
 
 // WORKER: FETCH AVAILABLE TASKS (Filtered by Tags & Remaining Slots)
-export async function getAvailableTasks(platformFilter?: string) {
-  const supabase = await createClient()
-  const profile = await getCurrentUserProfileSlim()
-  
-  if (!profile) return { error: 'Unauthorized' }
-  
+export type WorkerSidebarTaskCounts = {
+  reddit: number
+  youtube: number
+  x: number
+  quora: number
+  instagram: number
+  linkedin: number
+  facebook: number
+  karma_farm: number
+}
+
+function normalizeTaskPlatform(platform?: string | null): keyof Omit<WorkerSidebarTaskCounts, 'karma_farm'> | null {
+  const normalized = (platform || 'reddit').toLowerCase().trim()
+  if (normalized === 'reddit') return 'reddit'
+  if (normalized === 'youtube') return 'youtube'
+  if (normalized === 'x' || normalized === 'twitter') return 'x'
+  if (normalized === 'quora') return 'quora'
+  if (normalized === 'instagram') return 'instagram'
+  if (normalized === 'linkedin') return 'linkedin'
+  if (normalized === 'facebook') return 'facebook'
+  return null
+}
+
+async function fetchAvailableTasksForProfile(
+  supabase: any,
+  profile: any,
+  platformFilter?: string,
+  options?: { runMaintenance?: boolean }
+) {
   const activeRedditAccount = profile.reddit_accounts?.find((a: any) => a.id === profile.active_reddit_account_id)
   const activeYoutubeAccount = profile.youtube_accounts?.find((a: any) => a.id === profile.active_youtube_account_id)
   const activeXAccount = profile.x_accounts?.find((a: any) => a.id === profile.active_x_account_id)
@@ -540,99 +563,103 @@ export async function getAvailableTasks(platformFilter?: string) {
   const activeLinkedinAccount = profile.linkedin_accounts?.find((a: any) => a.id === profile.active_linkedin_account_id)
   const activeFacebookAccount = profile.facebook_accounts?.find((a: any) => a.id === profile.active_facebook_account_id)
 
-  const isRedditVerified = activeRedditAccount?.status === 'verified';
-  const isYoutubeVerified = activeYoutubeAccount?.status === 'verified';
-  const isXVerified = activeXAccount?.status === 'verified';
-  const isQuoraVerified = activeQuoraAccount?.status === 'verified';
-  const isInstagramVerified = activeInstagramAccount?.status === 'verified';
-  const isLinkedinVerified = activeLinkedinAccount?.status === 'verified';
-  const isFacebookVerified = activeFacebookAccount?.status === 'verified';
+  const isRedditVerified = activeRedditAccount?.status === 'verified'
+  const isYoutubeVerified = activeYoutubeAccount?.status === 'verified'
+  const isXVerified = activeXAccount?.status === 'verified'
+  const isQuoraVerified = activeQuoraAccount?.status === 'verified'
+  const isInstagramVerified = activeInstagramAccount?.status === 'verified'
+  const isLinkedinVerified = activeLinkedinAccount?.status === 'verified'
+  const isFacebookVerified = activeFacebookAccount?.status === 'verified'
+
+  const verifiedByPlatform: Record<keyof Omit<WorkerSidebarTaskCounts, 'karma_farm'>, boolean> = {
+    reddit: isRedditVerified,
+    youtube: isYoutubeVerified,
+    x: isXVerified,
+    quora: isQuoraVerified,
+    instagram: isInstagramVerified,
+    linkedin: isLinkedinVerified,
+    facebook: isFacebookVerified,
+  }
 
   // Strict verification check based on requested platform
   if (platformFilter) {
-    const pf = platformFilter.toLowerCase().trim();
-    if (pf === 'reddit' && !isRedditVerified) {
-      return { tasks: [], postNextAvailableAt: null, commentNextAvailableAt: null, crosspostNextAvailableAt: null, upvoteNextAvailableAt: null, xPostNextAvailableAt: null, xOtherNextAvailableAt: null };
+    const requestedPlatform = normalizeTaskPlatform(platformFilter)
+    if (requestedPlatform && !verifiedByPlatform[requestedPlatform]) {
+      return {
+        standardTasks: [],
+        karmaTasks: [],
+        activeRedditAccount,
+        activeXAccount,
+      }
     }
-    if (pf === 'youtube' && !isYoutubeVerified) {
-      return { tasks: [], postNextAvailableAt: null, commentNextAvailableAt: null, crosspostNextAvailableAt: null, upvoteNextAvailableAt: null, xPostNextAvailableAt: null, xOtherNextAvailableAt: null };
+  } else if (!Object.values(verifiedByPlatform).some(Boolean)) {
+    return {
+      standardTasks: [],
+      karmaTasks: [],
+      activeRedditAccount,
+      activeXAccount,
     }
-    if ((pf === 'x' || pf === 'twitter') && !isXVerified) {
-      return { tasks: [], postNextAvailableAt: null, commentNextAvailableAt: null, crosspostNextAvailableAt: null, upvoteNextAvailableAt: null, xPostNextAvailableAt: null, xOtherNextAvailableAt: null };
-    }
-    if (pf === 'quora' && !isQuoraVerified) {
-      return { tasks: [], postNextAvailableAt: null, commentNextAvailableAt: null, crosspostNextAvailableAt: null, upvoteNextAvailableAt: null, xPostNextAvailableAt: null, xOtherNextAvailableAt: null };
-    }
-    if (pf === 'instagram' && !isInstagramVerified) {
-      return { tasks: [], postNextAvailableAt: null, commentNextAvailableAt: null, crosspostNextAvailableAt: null, upvoteNextAvailableAt: null, xPostNextAvailableAt: null, xOtherNextAvailableAt: null };
-    }
-    if (pf === 'linkedin' && !isLinkedinVerified) {
-      return { tasks: [], postNextAvailableAt: null, commentNextAvailableAt: null, crosspostNextAvailableAt: null, upvoteNextAvailableAt: null, xPostNextAvailableAt: null, xOtherNextAvailableAt: null };
-    }
-    if (pf === 'facebook' && !isFacebookVerified) {
-      return { tasks: [], postNextAvailableAt: null, commentNextAvailableAt: null, crosspostNextAvailableAt: null, upvoteNextAvailableAt: null, xPostNextAvailableAt: null, xOtherNextAvailableAt: null };
-    }
-  } else if (!isRedditVerified && !isYoutubeVerified && !isXVerified && !isQuoraVerified && !isInstagramVerified && !isLinkedinVerified && !isFacebookVerified) {
-    return { tasks: [], postNextAvailableAt: null, commentNextAvailableAt: null, crosspostNextAvailableAt: null, upvoteNextAvailableAt: null, xPostNextAvailableAt: null, xOtherNextAvailableAt: null };
   }
 
-  // Non-blocking maintenance operations
-  releaseExpiredClaims(supabase).catch(() => {});
-  releaseScheduledTasks(supabase).catch(() => {});
+  if (options?.runMaintenance) {
+    // Non-blocking maintenance operations
+    releaseExpiredClaims(supabase).catch(() => {})
+    releaseScheduledTasks(supabase).catch(() => {})
+  }
 
   // Get available tasks bypassing RLS (with optional p_platform)
   let { data, error } = await supabase.rpc('get_available_tasks_secure', {
     p_user_id: profile.id,
-    p_reddit_account_id: activeRedditAccount?.status === 'verified' ? activeRedditAccount.id : null,
-    p_youtube_account_id: activeYoutubeAccount?.status === 'verified' ? activeYoutubeAccount.id : null,
-    p_x_account_id: activeXAccount?.status === 'verified' ? activeXAccount.id : null,
-    p_quora_account_id: activeQuoraAccount?.status === 'verified' ? activeQuoraAccount.id : null,
-    p_instagram_account_id: activeInstagramAccount?.status === 'verified' ? activeInstagramAccount.id : null,
-    p_linkedin_account_id: activeLinkedinAccount?.status === 'verified' ? activeLinkedinAccount.id : null,
-    p_facebook_account_id: activeFacebookAccount?.status === 'verified' ? activeFacebookAccount.id : null,
+    p_reddit_account_id: isRedditVerified ? activeRedditAccount.id : null,
+    p_youtube_account_id: isYoutubeVerified ? activeYoutubeAccount.id : null,
+    p_x_account_id: isXVerified ? activeXAccount.id : null,
+    p_quora_account_id: isQuoraVerified ? activeQuoraAccount.id : null,
+    p_instagram_account_id: isInstagramVerified ? activeInstagramAccount.id : null,
+    p_linkedin_account_id: isLinkedinVerified ? activeLinkedinAccount.id : null,
+    p_facebook_account_id: isFacebookVerified ? activeFacebookAccount.id : null,
     p_platform: platformFilter || null
-  });
+  })
 
   if (error && (error.code === 'PGRST202' || error.message.includes('get_available_tasks_secure') || error.message.includes('parameter'))) {
     // Fallback to 8-arg RPC without p_platform
     const fallbackRes = await supabase.rpc('get_available_tasks_secure', {
       p_user_id: profile.id,
-      p_reddit_account_id: activeRedditAccount?.status === 'verified' ? activeRedditAccount.id : null,
-      p_youtube_account_id: activeYoutubeAccount?.status === 'verified' ? activeYoutubeAccount.id : null,
-      p_x_account_id: activeXAccount?.status === 'verified' ? activeXAccount.id : null,
-      p_quora_account_id: activeQuoraAccount?.status === 'verified' ? activeQuoraAccount.id : null,
-      p_instagram_account_id: activeInstagramAccount?.status === 'verified' ? activeInstagramAccount.id : null,
-      p_linkedin_account_id: activeLinkedinAccount?.status === 'verified' ? activeLinkedinAccount.id : null,
-      p_facebook_account_id: activeFacebookAccount?.status === 'verified' ? activeFacebookAccount.id : null
-    });
-    data = fallbackRes.data;
-    error = fallbackRes.error;
+      p_reddit_account_id: isRedditVerified ? activeRedditAccount.id : null,
+      p_youtube_account_id: isYoutubeVerified ? activeYoutubeAccount.id : null,
+      p_x_account_id: isXVerified ? activeXAccount.id : null,
+      p_quora_account_id: isQuoraVerified ? activeQuoraAccount.id : null,
+      p_instagram_account_id: isInstagramVerified ? activeInstagramAccount.id : null,
+      p_linkedin_account_id: isLinkedinVerified ? activeLinkedinAccount.id : null,
+      p_facebook_account_id: isFacebookVerified ? activeFacebookAccount.id : null
+    })
+    data = fallbackRes.data
+    error = fallbackRes.error
   }
 
   if (error && (error.code === 'PGRST202' || error.message.includes('get_available_tasks_secure'))) {
     const fallbackRes7 = await supabase.rpc('get_available_tasks_secure', {
       p_user_id: profile.id,
-      p_reddit_account_id: activeRedditAccount?.status === 'verified' ? activeRedditAccount.id : null,
-      p_youtube_account_id: activeYoutubeAccount?.status === 'verified' ? activeYoutubeAccount.id : null,
-      p_x_account_id: activeXAccount?.status === 'verified' ? activeXAccount.id : null,
-      p_quora_account_id: activeQuoraAccount?.status === 'verified' ? activeQuoraAccount.id : null,
-      p_instagram_account_id: activeInstagramAccount?.status === 'verified' ? activeInstagramAccount.id : null,
-      p_linkedin_account_id: activeLinkedinAccount?.status === 'verified' ? activeLinkedinAccount.id : null
-    });
-    data = fallbackRes7.data;
-    error = fallbackRes7.error;
+      p_reddit_account_id: isRedditVerified ? activeRedditAccount.id : null,
+      p_youtube_account_id: isYoutubeVerified ? activeYoutubeAccount.id : null,
+      p_x_account_id: isXVerified ? activeXAccount.id : null,
+      p_quora_account_id: isQuoraVerified ? activeQuoraAccount.id : null,
+      p_instagram_account_id: isInstagramVerified ? activeInstagramAccount.id : null,
+      p_linkedin_account_id: isLinkedinVerified ? activeLinkedinAccount.id : null
+    })
+    data = fallbackRes7.data
+    error = fallbackRes7.error
   }
 
   // Resilient fallback: if RPC fails (e.g. invalid input value for enum task_status: "paused")
   if (error && (error.message.includes('paused') || error.message.includes('task_status') || error.code === 'PGRST202' || error.message.includes('get_available_tasks_secure'))) {
-    console.warn('RPC failed with error, using direct query fallback:', error.message);
-    const oneHourAgoMs = Date.now() - 60 * 60 * 1000;
-    const twentyHoursMs = 20 * 60 * 60 * 1000;
-    const twentyFourHoursMs = 24 * 60 * 60 * 1000;
+    console.warn('RPC failed with error, using direct query fallback:', error.message)
+    const oneHourAgoMs = Date.now() - 60 * 60 * 1000
+    const twentyHoursMs = 20 * 60 * 60 * 1000
+    const twentyFourHoursMs = 24 * 60 * 60 * 1000
     const isUgcTask = (t: any) => {
-      const lowerTitle = (t.title || '').toLowerCase();
-      return lowerTitle.startsWith('user-generated') || lowerTitle.startsWith('ugc') || (t.task_category || '').toLowerCase() === 'ugc';
-    };
+      const lowerTitle = (t.title || '').toLowerCase()
+      return lowerTitle.startsWith('user-generated') || lowerTitle.startsWith('ugc') || (t.task_category || '').toLowerCase() === 'ugc'
+    }
 
     let directQuery = supabase
       .from('tasks')
@@ -644,39 +671,39 @@ export async function getAvailableTasks(platformFilter?: string) {
         subreddits:subreddit_id(name),
         task_claims(id, status, claimed_at, submitted_at, user_id, reddit_account_id, youtube_account_id, x_account_id, quora_account_id, instagram_account_id, linkedin_account_id, facebook_account_id)
       `)
-      .in('status', ['available', 'claimed']);
+      .in('status', ['available', 'claimed'])
 
     if (platformFilter) {
-      const pf = platformFilter.toLowerCase().trim();
+      const pf = platformFilter.toLowerCase().trim()
       if (pf === 'reddit') {
-        directQuery = directQuery.or('platform.eq.reddit,platform.is.null');
+        directQuery = directQuery.or('platform.eq.reddit,platform.is.null')
       } else if (pf === 'x' || pf === 'twitter') {
-        directQuery = directQuery.in('platform', ['x', 'twitter']);
+        directQuery = directQuery.in('platform', ['x', 'twitter'])
       } else {
-        directQuery = directQuery.eq('platform', pf);
+        directQuery = directQuery.eq('platform', pf)
       }
     }
-    
-    const { data: directTasks, error: directErr } = await directQuery;
-    
+
+    const { data: directTasks, error: directErr } = await directQuery
+
     if (!directErr && directTasks) {
-      const nowMs = Date.now();
+      const nowMs = Date.now()
       data = directTasks
         .filter((t: any) => {
-          if (t.admin_lookup_status === 'pending' || t.admin_lookup_status === 'hidden') return false;
+          if (t.admin_lookup_status === 'pending' || t.admin_lookup_status === 'hidden') return false
 
           const activeClaims = (t.task_claims || []).filter((c: any) =>
             ['claimed', 'submitted', 'approved'].includes(c.status) &&
             !(c.status === 'claimed' && c.claimed_at && new Date(c.claimed_at).getTime() < oneHourAgoMs)
-          ).length;
-          if ((t.max_claims || 1) - activeClaims <= 0) return false;
+          ).length
+          if ((t.max_claims || 1) - activeClaims <= 0) return false
 
-          const taskPlat = (t.platform || 'reddit').toLowerCase();
+          const taskPlat = (t.platform || 'reddit').toLowerCase()
           const isUgcRedditPostOrCrosspost =
             taskPlat === 'reddit' &&
             t.task_category !== 'karma_farm' &&
             (t.task_type === 'post' || t.task_type === 'crosspost') &&
-            isUgcTask(t);
+            isUgcTask(t)
 
           const blockedByUserClaim = (t.task_claims || []).some((c: any) => {
             const matchesAccount =
@@ -686,142 +713,224 @@ export async function getAvailableTasks(platformFilter?: string) {
               (taskPlat === 'quora' && activeQuoraAccount?.id && c.quora_account_id === activeQuoraAccount.id) ||
               (taskPlat === 'instagram' && activeInstagramAccount?.id && c.instagram_account_id === activeInstagramAccount.id) ||
               (taskPlat === 'linkedin' && activeLinkedinAccount?.id && c.linkedin_account_id === activeLinkedinAccount.id) ||
-              (taskPlat === 'facebook' && activeFacebookAccount?.id && c.facebook_account_id === activeFacebookAccount.id);
+              (taskPlat === 'facebook' && activeFacebookAccount?.id && c.facebook_account_id === activeFacebookAccount.id)
 
-            if (!matchesAccount) return false;
+            if (!matchesAccount) return false
 
             if (isUgcRedditPostOrCrosspost) {
-              if (c.status === 'rejected') return true;
-              if (c.status === 'claimed' && c.claimed_at && new Date(c.claimed_at).getTime() >= oneHourAgoMs) return true;
+              if (c.status === 'rejected') return true
+              if (c.status === 'claimed' && c.claimed_at && new Date(c.claimed_at).getTime() >= oneHourAgoMs) return true
               if (c.status === 'submitted' || c.status === 'approved') {
-                const refTime = new Date(c.submitted_at || c.claimed_at).getTime();
-                const windowMs = t.task_type === 'crosspost' ? twentyFourHoursMs : twentyHoursMs;
-                return nowMs - refTime < windowMs;
+                const refTime = new Date(c.submitted_at || c.claimed_at).getTime()
+                const windowMs = t.task_type === 'crosspost' ? twentyFourHoursMs : twentyHoursMs
+                return nowMs - refTime < windowMs
               }
-              return false;
+              return false
             }
 
-            return c.status !== 'expired' && !(c.status === 'claimed' && c.claimed_at && new Date(c.claimed_at).getTime() < oneHourAgoMs);
-          });
+            return c.status !== 'expired' && !(c.status === 'claimed' && c.claimed_at && new Date(c.claimed_at).getTime() < oneHourAgoMs)
+          })
 
-          return !blockedByUserClaim;
+          return !blockedByUserClaim
         })
         .map((t: any) => {
           const activeClaims = (t.task_claims || []).filter((c: any) =>
             ['claimed', 'submitted', 'approved'].includes(c.status) &&
             !(c.status === 'claimed' && c.claimed_at && new Date(c.claimed_at).getTime() < oneHourAgoMs)
-          ).length;
+          ).length
           return {
             ...t,
             subreddit_name: t.subreddits?.name || null,
             active_claims_count: activeClaims,
             slots_remaining: Math.max(0, (t.max_claims || 1) - activeClaims)
-          };
-        });
-      error = null;
+          }
+        })
+      error = null
     }
   }
 
   if (error) return { error: error.message }
 
   // If Facebook is verified, fetch available Facebook tasks if RPC doesn't include them
-  const hasFacebookInRpc = (data || []).some((t: any) => t.platform === 'facebook');
+  const hasFacebookInRpc = (data || []).some((t: any) => t.platform === 'facebook')
   if ((!platformFilter || platformFilter.toLowerCase().trim() === 'facebook') && isFacebookVerified && !hasFacebookInRpc) {
     const { data: fbTasks } = await supabase
       .from('tasks')
       .select('id, created_at, title, task_category, task_type, content_mode, subreddit_id, post_link, instructions, content_body, flair, image_url, payment_amount, max_claims, due_date, scheduled_for, status, task_seq_id, platform, admin_lookup_status, task_claims(id, status, facebook_account_id)')
       .eq('platform', 'facebook')
-      .eq('status', 'available');
+      .eq('status', 'available')
 
     if (fbTasks && fbTasks.length > 0) {
-      const activeFbAccountId = activeFacebookAccount?.id;
+      const activeFbAccountId = activeFacebookAccount?.id
       const formattedFb = fbTasks
         .filter((t: any) => {
-          const alreadyClaimed = t.task_claims?.some((c: any) => 
+          if (t.admin_lookup_status === 'pending' || t.admin_lookup_status === 'hidden') return false
+          const alreadyClaimed = t.task_claims?.some((c: any) =>
             c.facebook_account_id === activeFbAccountId && c.status !== 'expired'
-          );
-          if (alreadyClaimed) return false;
-          const activeClaims = t.task_claims?.filter((c: any) => ['claimed', 'submitted', 'approved'].includes(c.status)).length || 0;
-          return t.max_claims > activeClaims;
+          )
+          if (alreadyClaimed) return false
+          const activeClaims = t.task_claims?.filter((c: any) => ['claimed', 'submitted', 'approved'].includes(c.status)).length || 0
+          return t.max_claims > activeClaims
         })
         .map((t: any) => {
-          const activeCount = t.task_claims?.filter((c: any) => ['claimed', 'submitted', 'approved'].includes(c.status)).length || 0;
+          const activeCount = t.task_claims?.filter((c: any) => ['claimed', 'submitted', 'approved'].includes(c.status)).length || 0
           return {
             ...t,
             active_claims_count: activeCount,
             slots_remaining: Math.max(0, t.max_claims - activeCount),
             subreddits: null
-          };
-        });
+          }
+        })
 
-      data = [...(data || []), ...formattedFb];
+      data = [...(data || []), ...formattedFb]
     }
   }
 
   // Collect all assigned tag IDs for the worker's ACTIVE verified Reddit account + user profile
-  const userTagIds = new Set<string>();
-  const activeRedditAccountId = activeRedditAccount?.status === 'verified' ? activeRedditAccount.id : null;
+  const userTagIds = new Set<string>()
+  const activeRedditAccountId = isRedditVerified ? activeRedditAccount.id : null
   if (activeRedditAccountId) {
     if (Array.isArray(activeRedditAccount.reddit_account_subreddits)) {
       activeRedditAccount.reddit_account_subreddits.forEach((tm: any) => {
-        if (tm.subreddit_id) userTagIds.add(tm.subreddit_id);
-      });
+        if (tm.subreddit_id) userTagIds.add(tm.subreddit_id)
+      })
     }
     try {
       const { data: tagMappings } = await supabase
         .from('reddit_account_subreddits')
         .select('subreddit_id')
-        .eq('reddit_account_id', activeRedditAccountId);
+        .eq('reddit_account_id', activeRedditAccountId)
       if (tagMappings) {
         tagMappings.forEach((tm: any) => {
-          if (tm.subreddit_id) userTagIds.add(tm.subreddit_id);
-        });
+          if (tm.subreddit_id) userTagIds.add(tm.subreddit_id)
+        })
       }
     } catch {}
+    try {
+      const { data: userRow } = await supabase
+        .from('users')
+        .select('assigned_tag_id, task_rates')
+        .eq('id', profile.id)
+        .maybeSingle()
+      if (userRow?.assigned_tag_id) userTagIds.add(userRow.assigned_tag_id)
+      if (userRow?.task_rates?.assigned_tag_id) userTagIds.add(userRow.task_rates.assigned_tag_id)
+    } catch {}
   }
-  try {
-    const { data: userRow } = await supabase
-      .from('users')
-      .select('assigned_tag_id, task_rates')
-      .eq('id', profile.id)
-      .maybeSingle();
-    if (userRow?.assigned_tag_id) userTagIds.add(userRow.assigned_tag_id);
-    if (userRow?.task_rates?.assigned_tag_id) userTagIds.add(userRow.task_rates.assigned_tag_id);
-  } catch {}
+
+  const visibleTasks = (data || []).filter((t: any) => {
+    if (t.admin_lookup_status === 'pending' || t.admin_lookup_status === 'hidden') return false
+
+    const taskPlat = normalizeTaskPlatform(t.platform)
+    if (!taskPlat || !verifiedByPlatform[taskPlat]) return false
+
+    return true
+  })
+
+  const karmaTasks = visibleTasks.filter(
+    (t: any) => t.task_category === 'karma_farm' && (!t.platform || t.platform.toLowerCase() === 'reddit')
+  )
 
   // Format to match the old schema for the frontend, and exclude karma farm tasks and tasks pending admin lookup
   // STRICT TAG MATCHING (REDDIT ONLY): If a Reddit task has a tag assigned or is a client task, ONLY workers with the same tag on their active Reddit account can see it! All other platforms are open for all workers.
-  const availableTasks = (data || [])
+  const standardTasks = visibleTasks
     .filter((t: any) => {
-      if (t.task_category === 'karma_farm') return false;
-      if (t.admin_lookup_status === 'pending' || t.admin_lookup_status === 'hidden') return false;
-      
-      const isReddit = !t.platform || t.platform === 'reddit';
+      if (t.task_category === 'karma_farm') return false
+
+      const isReddit = !t.platform || t.platform === 'reddit'
       if (isReddit) {
-        const clientTaskId = t.custom_id || t.instructions?.match(/\[Client Task ID:\s*([A-Za-z0-9_-]+)\]/i)?.[1] || null;
-        const isClientTask = Boolean(clientTaskId || t.client_id || t.campaign_id);
+        const clientTaskId = t.custom_id || t.instructions?.match(/\[Client Task ID:\s*([A-Za-z0-9_-]+)\]/i)?.[1] || null
+        const isClientTask = Boolean(clientTaskId || t.client_id || t.campaign_id)
         if (t.subreddit_id && !userTagIds.has(t.subreddit_id)) {
-          return false;
+          return false
         }
         if (isClientTask && (!t.subreddit_id || !userTagIds.has(t.subreddit_id))) {
-          return false;
+          return false
         }
         // Guard: If a Reddit task points to a specific subreddit in post_link but has no assigned subreddit_id
         // (e.g. its subreddit was deleted), do NOT leak it to workers as "Open for All"!
         if (!t.subreddit_id && t.post_link && /reddit\.com\/r\/([a-zA-Z0-9_]+)/i.test(t.post_link)) {
-          return false;
+          return false
         }
       }
-      return true;
+      return true
     })
     .map((t: any) => {
-      const clientTaskId = t.custom_id || t.instructions?.match(/\[Client Task ID:\s*([A-Za-z0-9_-]+)\]/i)?.[1] || null;
+      const clientTaskId = t.custom_id || t.instructions?.match(/\[Client Task ID:\s*([A-Za-z0-9_-]+)\]/i)?.[1] || null
       return {
         ...t,
         custom_id: clientTaskId,
         subreddits: t.subreddit_name ? { name: t.subreddit_name } : null
-      };
-    });
+      }
+    })
+
+  return {
+    standardTasks,
+    karmaTasks,
+    activeRedditAccount,
+    activeXAccount,
+  }
+}
+
+export async function getWorkerSidebarTaskCounts(existingProfile?: any): Promise<WorkerSidebarTaskCounts> {
+  const emptyCounts: WorkerSidebarTaskCounts = {
+    reddit: 0,
+    youtube: 0,
+    x: 0,
+    quora: 0,
+    instagram: 0,
+    linkedin: 0,
+    facebook: 0,
+    karma_farm: 0,
+  }
+
+  const supabase = await createClient()
+  const profile = existingProfile || await getCurrentUserProfileSlim()
+  if (!profile || profile.role !== 'worker') return emptyCounts
+
+  const result = await fetchAvailableTasksForProfile(supabase, profile)
+  if ('error' in result) return emptyCounts
+
+  const counts: WorkerSidebarTaskCounts = {
+    ...emptyCounts,
+    karma_farm: result.karmaTasks.length,
+  }
+
+  for (const task of result.standardTasks) {
+    const plat = normalizeTaskPlatform(task.platform)
+    if (plat) {
+      counts[plat] += 1
+    }
+  }
+
+  return counts
+}
+
+export async function getAvailableTasks(platformFilter?: string) {
+  const supabase = await createClient()
+  const profile = await getCurrentUserProfileSlim()
+  
+  if (!profile) return { error: 'Unauthorized' }
+
+  const result = await fetchAvailableTasksForProfile(supabase, profile, platformFilter, { runMaintenance: true })
+  if ('error' in result) return { error: result.error }
+
+  const { standardTasks: availableTasks, activeRedditAccount, activeXAccount } = result
+
+  if (availableTasks.length === 0 && platformFilter) {
+    const requestedPlatform = normalizeTaskPlatform(platformFilter)
+    const activeByPlatform: Record<string, any> = {
+      reddit: activeRedditAccount,
+      youtube: profile.youtube_accounts?.find((a: any) => a.id === profile.active_youtube_account_id),
+      x: activeXAccount,
+      quora: profile.quora_accounts?.find((a: any) => a.id === profile.active_quora_account_id),
+      instagram: profile.instagram_accounts?.find((a: any) => a.id === profile.active_instagram_account_id),
+      linkedin: profile.linkedin_accounts?.find((a: any) => a.id === profile.active_linkedin_account_id),
+      facebook: profile.facebook_accounts?.find((a: any) => a.id === profile.active_facebook_account_id),
+    }
+    if (requestedPlatform && activeByPlatform[requestedPlatform]?.status !== 'verified') {
+      return { tasks: [], postNextAvailableAt: null, commentNextAvailableAt: null, crosspostNextAvailableAt: null, upvoteNextAvailableAt: null, xPostNextAvailableAt: null, xOtherNextAvailableAt: null }
+    }
+  }
 
   // Calculate separate cooldowns for reddit and X (using 25h lookback on claimed_at to cover submitted_at up to 1h later)
   const twentyFiveHoursAgo = new Date(Date.now() - 25 * 60 * 60 * 1000);
