@@ -422,6 +422,42 @@ export async function getTaskClaimsByAdmin(taskId: string) {
   return { claims: data || [] }
 }
 
+const ADMIN_TASK_SELECT_FIELDS =
+  'id, title, task_type, task_category, content_mode, post_link, instructions, content_body, flair, image_url, payment_amount, max_claims, due_date, scheduled_for, status, created_at, task_seq_id, platform, admin_lookup_status, subreddit_id, subreddits(name), task_claims(id, status, bonus_amount)';
+
+const ACTIVE_TASK_STATUS_CANDIDATES: string[][] = [
+  ['available', 'scheduled', 'paused'],
+  ['available', 'scheduled'],
+  ['available'],
+];
+
+let cachedActiveTaskStatuses: string[] | null = null;
+
+function applyAdminTaskPlatformFilter(query: any, normPlatform: string) {
+  if (normPlatform === 'reddit') {
+    return query.or('platform.eq.reddit,platform.is.null');
+  }
+  if (normPlatform === 'youtube') {
+    return query.eq('platform', 'youtube');
+  }
+  if (normPlatform === 'x' || normPlatform === 'twitter') {
+    return query.in('platform', ['x', 'twitter']);
+  }
+  if (normPlatform === 'quora') {
+    return query.eq('platform', 'quora');
+  }
+  if (normPlatform === 'instagram') {
+    return query.eq('platform', 'instagram');
+  }
+  if (normPlatform === 'linkedin') {
+    return query.eq('platform', 'linkedin');
+  }
+  if (normPlatform === 'facebook') {
+    return query.eq('platform', 'facebook');
+  }
+  return query;
+}
+
 // ADMIN: FETCH ALL TASKS
 export async function getAllTasks(platform: 'reddit' | 'youtube' | 'x' | 'quora' | 'instagram' | 'linkedin' | 'facebook' | 'all' = 'all') {
   const supabase = await createClient()
@@ -436,32 +472,85 @@ export async function getAllTasks(platform: 'reddit' | 'youtube' | 'x' | 'quora'
 
   const normPlatform = (platform || 'all').toLowerCase().trim();
 
-  // Fetch the latest 500 tasks with exact columns needed by TasksTable to cut egress
-  let query = supabase
+  // 1. Fetch ALL active/scheduled tasks in 1,000-row batches so tasks older than 7 days / 500 rows remain visible until completed
+  const fetchAllActiveTasks = async () => {
+    const batchSize = 1000;
+    const candidateLists = cachedActiveTaskStatuses
+      ? [cachedActiveTaskStatuses, ...ACTIVE_TASK_STATUS_CANDIDATES.filter((c) => c !== cachedActiveTaskStatuses)]
+      : ACTIVE_TASK_STATUS_CANDIDATES;
+
+    for (const statuses of candidateLists) {
+      const rows: any[] = [];
+      let from = 0;
+      let enumMismatch = false;
+
+      while (true) {
+        let activeQuery = supabase
+          .from('tasks')
+          .select(ADMIN_TASK_SELECT_FIELDS)
+          .in('status', statuses)
+          .order('created_at', { ascending: false })
+          .order('id', { ascending: true })
+          .range(from, from + batchSize - 1);
+
+        activeQuery = applyAdminTaskPlatformFilter(activeQuery, normPlatform);
+
+        const { data, error } = await activeQuery;
+        if (error) {
+          if (error.message?.includes('task_status') || error.message?.includes('invalid input value for enum')) {
+            enumMismatch = true;
+            break;
+          }
+          return { data: rows, error };
+        }
+
+        if (!data || data.length === 0) break;
+        rows.push(...data);
+        if (data.length < batchSize) break;
+        from += batchSize;
+      }
+
+      if (!enumMismatch) {
+        cachedActiveTaskStatuses = statuses;
+        return { data: rows, error: null };
+      }
+    }
+
+    return { data: [], error: null };
+  };
+
+  // 2. Fetch latest 500 tasks overall (enum-agnostic) for recent completed/claimed tasks while keeping egress bounded
+  let recentQuery = supabase
     .from('tasks')
-    .select('id, title, task_type, task_category, content_mode, post_link, instructions, content_body, flair, image_url, payment_amount, max_claims, due_date, scheduled_for, status, created_at, task_seq_id, platform, admin_lookup_status, subreddit_id, subreddits(name), task_claims(id, status, bonus_amount)')
+    .select(ADMIN_TASK_SELECT_FIELDS)
     .order('created_at', { ascending: false })
     .limit(500);
 
-  if (normPlatform === 'reddit') {
-    query = query.or('platform.eq.reddit,platform.is.null');
-  } else if (normPlatform === 'youtube') {
-    query = query.eq('platform', 'youtube');
-  } else if (normPlatform === 'x' || normPlatform === 'twitter') {
-    query = query.in('platform', ['x', 'twitter']);
-  } else if (normPlatform === 'quora') {
-    query = query.eq('platform', 'quora');
-  } else if (normPlatform === 'instagram') {
-    query = query.eq('platform', 'instagram');
-  } else if (normPlatform === 'linkedin') {
-    query = query.eq('platform', 'linkedin');
-  } else if (normPlatform === 'facebook') {
-    query = query.eq('platform', 'facebook');
+  recentQuery = applyAdminTaskPlatformFilter(recentQuery, normPlatform);
+
+  const [activeRes, recentRes] = await Promise.all([
+    fetchAllActiveTasks(),
+    recentQuery
+  ]);
+
+  const queryErr = activeRes.error || recentRes.error;
+  if (queryErr) return { error: queryErr.message };
+
+  // Merge & deduplicate by id
+  const taskById = new Map<string, any>();
+  for (const t of activeRes.data || []) {
+    taskById.set(t.id, t);
+  }
+  for (const t of recentRes.data || []) {
+    if (!taskById.has(t.id)) {
+      taskById.set(t.id, t);
+    }
   }
 
-  const { data: allData, error: queryErr } = await query;
-  if (queryErr) return { error: queryErr.message };
-  if (!allData || allData.length === 0) return { tasks: [] };
+  const allData = Array.from(taskById.values()).sort(
+    (a, b) => new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime()
+  );
+  if (allData.length === 0) return { tasks: [] };
 
   // Secondary strict isolation filter in memory
   let filteredData = allData;
