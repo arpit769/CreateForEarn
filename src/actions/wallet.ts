@@ -3,6 +3,7 @@
 import { createClient } from '@/utils/supabase/server'
 import { revalidatePath } from 'next/cache'
 import { getCurrentUserProfile, getCurrentUserProfileSlim } from './users'
+import { assignUniqueWithdrawalSeqIds } from '@/utils/withdrawals'
 
 
 const WALLET_BATCH_SIZE = 1000
@@ -219,52 +220,15 @@ export async function requestWithdrawal(formData: FormData) {
     return { error: 'Insufficient available balance' }
   }
 
-  // Calculate next sequential withdrawal ID (T-1, T-2, T-3...)
-  let nextSeqId: number | null = null;
-  try {
-    const { data: maxW } = await supabase
-      .from('withdrawals')
-      .select('withdrawal_seq_id')
-      .not('withdrawal_seq_id', 'is', null)
-      .order('withdrawal_seq_id', { ascending: false })
-      .limit(1)
-      .maybeSingle();
-
-    if (maxW?.withdrawal_seq_id) {
-      nextSeqId = Number(maxW.withdrawal_seq_id) + 1;
-    } else {
-      const { count } = await supabase
-        .from('withdrawals')
-        .select('*', { count: 'exact', head: true });
-      nextSeqId = (count || 0) + 1;
-    }
-  } catch (err) {
-    console.warn('Could not compute next withdrawal_seq_id:', err);
-  }
-
-  const insertData: Record<string, string | number> = {
-    user_id: profile.id,
-    amount,
-    method,
-    status: 'pending'
-  };
-
-  if (nextSeqId) {
-    insertData.withdrawal_seq_id = nextSeqId;
-  }
-
-  // Insert, gracefully falling back if withdrawal_seq_id column does not exist yet in DB
-  let { error } = await supabase
+  // Let the database sequence/trigger assign withdrawal_seq_id atomically (worker RLS cannot read global max)
+  const { error } = await supabase
     .from('withdrawals')
-    .insert([insertData]);
-
-  if (error && error.message?.includes('withdrawal_seq_id')) {
-    delete insertData.withdrawal_seq_id;
-    const retry = await supabase
-      .from('withdrawals')
-      .insert([insertData]);
-    error = retry.error;
-  }
+    .insert([{
+      user_id: profile.id,
+      amount,
+      method,
+      status: 'pending'
+    }]);
 
   if (error) return { error: error.message }
 
@@ -299,22 +263,27 @@ export async function getAllWithdrawals() {
   const profile = await getCurrentUserProfileSlim()
   if (profile?.role !== 'admin') return { error: 'Unauthorized' }
 
-  const { data, error } = await supabase
-    .from('withdrawals')
-    .select('*, users(email, full_name, upi_id, crypto_wallet, crypto_network)')
-    .order('created_at', { ascending: true })
+  const allRows: WithdrawalWithUser[] = [];
+  let from = 0;
 
-  if (error) return { error: error.message }
+  while (true) {
+    const { data, error } = await supabase
+      .from('withdrawals')
+      .select('*, users(email, full_name, upi_id, crypto_wallet, crypto_network)')
+      .order('created_at', { ascending: true })
+      .order('id', { ascending: true })
+      .range(from, from + WALLET_BATCH_SIZE - 1);
 
-  // Assign deterministic T-1, T-2... in chronological order (oldest first = 1, 2, 3...)
-  const mapped: WithdrawalWithUser[] = ((data as unknown as WithdrawalWithUser[]) || []).map((w, index) => {
-    const seq = w.withdrawal_seq_id ? Number(w.withdrawal_seq_id) : (index + 1);
-    return {
-      ...w,
-      withdrawal_seq_id: seq,
-      display_id: `T-${seq}`,
-    };
-  });
+    if (error) return { error: error.message };
+    if (!data || data.length === 0) break;
+
+    allRows.push(...(data as unknown as WithdrawalWithUser[]));
+    if (data.length < WALLET_BATCH_SIZE) break;
+    from += WALLET_BATCH_SIZE;
+  }
+
+  // Assign deterministic, collision-free T-1, T-2... IDs (deduplicating any legacy collisions)
+  const mapped = assignUniqueWithdrawalSeqIds(allRows);
 
   // Re-sort descending (newest first) for admin view
   mapped.sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());

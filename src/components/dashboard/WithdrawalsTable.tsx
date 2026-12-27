@@ -4,6 +4,7 @@ import React, { useState, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { CheckCircle2, XCircle, Copy, Check, Search, Download } from 'lucide-react';
 import { processWithdrawal } from '@/actions/wallet';
+import { assignUniqueWithdrawalSeqIds } from '@/utils/withdrawals';
 
 type Withdrawal = {
   id: string;
@@ -104,27 +105,11 @@ export default function WithdrawalsTable({ initialWithdrawals }: { initialWithdr
     }
   };
 
-  // Ensure all withdrawals have a consistent, deterministic sequential ID (T-1, T-2, T-3...)
-  const normalizedWithdrawals = useMemo(() => {
-    // Sort chronologically (oldest first) to assign sequence numbers 1, 2, 3...
-    const chronological = [...withdrawals].sort(
-      (a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
-    );
-
-    const idMap = new Map<string, string>();
-    chronological.forEach((w, idx) => {
-      const seq = w.withdrawal_seq_id ? Number(w.withdrawal_seq_id) : idx + 1;
-      idMap.set(w.id, w.display_id || `T-${seq}`);
-    });
-
-    return withdrawals.map((w, index) => {
-      const display_id = idMap.get(w.id) || w.display_id || (w.withdrawal_seq_id ? `T-${w.withdrawal_seq_id}` : `T-${index + 1}`);
-      return {
-        ...w,
-        display_id,
-      };
-    });
-  }, [withdrawals]);
+  // Ensure all withdrawals have a consistent, collision-free sequential ID (T-1, T-2, T-3...)
+  const normalizedWithdrawals = useMemo(
+    () => assignUniqueWithdrawalSeqIds(withdrawals),
+    [withdrawals]
+  );
 
   const filtered = normalizedWithdrawals.filter(w => {
     const q = search.toLowerCase().trim();
