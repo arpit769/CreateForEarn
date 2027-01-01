@@ -28,6 +28,7 @@ type Withdrawal = {
 
 export default function WithdrawalsTable({ initialWithdrawals }: { initialWithdrawals: Withdrawal[] }) {
   const [withdrawals, setWithdrawals] = useState(initialWithdrawals);
+  const [statusTab, setStatusTab] = useState<'pending' | 'paid' | 'all'>('pending');
   const [search, setSearch] = useState('');
   const [copiedId, setCopiedId] = useState<string | null>(null);
   
@@ -111,7 +112,20 @@ export default function WithdrawalsTable({ initialWithdrawals }: { initialWithdr
     [withdrawals]
   );
 
+  const tabCounts = useMemo(() => {
+    let pending = 0;
+    let paid = 0;
+    for (const w of normalizedWithdrawals) {
+      if (w.status === 'pending') pending += 1;
+      else if (w.status === 'paid') paid += 1;
+    }
+    return { pending, paid, all: normalizedWithdrawals.length };
+  }, [normalizedWithdrawals]);
+
   const filtered = normalizedWithdrawals.filter(w => {
+    if (statusTab === 'pending' && w.status !== 'pending') return false;
+    if (statusTab === 'paid' && w.status !== 'paid') return false;
+
     const q = search.toLowerCase().trim();
     if (!q) return true;
 
@@ -129,6 +143,13 @@ export default function WithdrawalsTable({ initialWithdrawals }: { initialWithdr
       w.status.toLowerCase().includes(q)
     );
   });
+
+  const emptyStateMessage =
+    statusTab === 'pending'
+      ? 'No pending withdrawal requests found.'
+      : statusTab === 'paid'
+        ? 'No paid withdrawal requests found.'
+        : 'No withdrawal requests found.';
 
   // Export to CSV
   const exportToCsv = () => {
@@ -179,58 +200,112 @@ export default function WithdrawalsTable({ initialWithdrawals }: { initialWithdr
         </p>
       </div>
 
-      {/* Search & Actions Bar */}
+      {/* Status Section Tabs + Search & Actions Bar */}
       <div style={{ marginBottom: '24px', display: 'flex', gap: '16px', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap' }}>
-        <div style={{ position: 'relative', flex: 1, maxWidth: '400px' }}>
-          <Search size={18} style={{ position: 'absolute', left: '14px', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
-          <input
-            type="text"
-            placeholder="Search by ID (e.g. T-1), user email, status, method..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            style={{
-              width: '100%',
-              padding: '12px 14px 12px 42px',
-              borderRadius: '10px',
-              background: 'var(--bg-elevated)',
-              border: '1px solid var(--border-subtle)',
-              color: 'var(--text-primary)',
-              fontSize: '14px',
-              outline: 'none'
-            }}
-          />
+        <div style={{
+          display: 'inline-flex',
+          background: 'var(--bg-elevated)',
+          border: '1px solid var(--border-subtle)',
+          borderRadius: '10px',
+          padding: '4px',
+          gap: '4px',
+          flexWrap: 'wrap'
+        }}>
+          {[
+            { id: 'pending' as const, label: 'Pending', count: tabCounts.pending, color: '#eab308' },
+            { id: 'paid' as const, label: 'Paid', count: tabCounts.paid, color: '#22c55e' },
+            { id: 'all' as const, label: 'All', count: tabCounts.all, color: '#3b82f6' },
+          ].map((tab) => {
+            const isActive = statusTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setStatusTab(tab.id)}
+                style={{
+                  padding: '8px 14px',
+                  borderRadius: '7px',
+                  fontSize: '13.5px',
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                  border: 'none',
+                  background: isActive ? 'var(--hero-glow-2)' : 'transparent',
+                  color: isActive ? 'var(--text-primary)' : 'var(--text-secondary)',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '7px',
+                  transition: 'all 0.15s ease',
+                  whiteSpace: 'nowrap'
+                }}
+              >
+                <span>{tab.label}</span>
+                <span style={{
+                  fontSize: '11.5px',
+                  padding: '1px 7px',
+                  borderRadius: '10px',
+                  fontWeight: 700,
+                  background: isActive ? 'rgba(255, 255, 255, 0.12)' : 'rgba(255, 255, 255, 0.05)',
+                  color: isActive ? tab.color : 'var(--text-muted)'
+                }}>
+                  {tab.count}
+                </span>
+              </button>
+            );
+          })}
         </div>
 
-        <button
-          onClick={exportToCsv}
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: '8px',
-            padding: '11px 18px',
-            borderRadius: '10px',
-            background: 'var(--bg-elevated)',
-            color: 'var(--text-primary)',
-            border: '1px solid var(--border-medium)',
-            fontSize: '13.5px',
-            fontWeight: 600,
-            cursor: 'pointer',
-            transition: 'all 0.15s ease',
-            whiteSpace: 'nowrap'
-          }}
-          onMouseEnter={(e) => {
-            e.currentTarget.style.borderColor = '#3b82f6';
-            e.currentTarget.style.color = '#3b82f6';
-          }}
-          onMouseLeave={(e) => {
-            e.currentTarget.style.borderColor = 'var(--border-medium)';
-            e.currentTarget.style.color = 'var(--text-primary)';
-          }}
-          title="Download withdrawals as CSV"
-        >
-          <Download size={15} />
-          Export CSV
-        </button>
+        <div style={{ display: 'flex', gap: '12px', alignItems: 'center', flex: '1 1 320px', justifyContent: 'flex-end', flexWrap: 'wrap' }}>
+          <div style={{ position: 'relative', flex: '1 1 240px', maxWidth: '400px' }}>
+            <Search size={18} style={{ position: 'absolute', left: '14px', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
+            <input
+              type="text"
+              placeholder="Search by ID (e.g. T-1), user email, status, method..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              style={{
+                width: '100%',
+                padding: '11px 14px 11px 42px',
+                borderRadius: '10px',
+                background: 'var(--bg-elevated)',
+                border: '1px solid var(--border-subtle)',
+                color: 'var(--text-primary)',
+                fontSize: '14px',
+                outline: 'none'
+              }}
+            />
+          </div>
+
+          <button
+            onClick={exportToCsv}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '8px',
+              padding: '11px 18px',
+              borderRadius: '10px',
+              background: 'var(--bg-elevated)',
+              color: 'var(--text-primary)',
+              border: '1px solid var(--border-medium)',
+              fontSize: '13.5px',
+              fontWeight: 600,
+              cursor: 'pointer',
+              transition: 'all 0.15s ease',
+              whiteSpace: 'nowrap'
+            }}
+            onMouseEnter={(e) => {
+              e.currentTarget.style.borderColor = '#3b82f6';
+              e.currentTarget.style.color = '#3b82f6';
+            }}
+            onMouseLeave={(e) => {
+              e.currentTarget.style.borderColor = 'var(--border-medium)';
+              e.currentTarget.style.color = 'var(--text-primary)';
+            }}
+            title="Download withdrawals as CSV"
+          >
+            <Download size={15} />
+            Export CSV
+          </button>
+        </div>
       </div>
 
       {/* Main Table Card (Desktop) */}
@@ -257,7 +332,7 @@ export default function WithdrawalsTable({ initialWithdrawals }: { initialWithdr
               {filtered.length === 0 ? (
                 <tr>
                   <td colSpan={7} style={{ padding: '48px', textAlign: 'center', color: 'var(--text-muted)' }}>
-                    No withdrawal requests found.
+                    {emptyStateMessage}
                   </td>
                 </tr>
               ) : (
@@ -491,7 +566,7 @@ export default function WithdrawalsTable({ initialWithdrawals }: { initialWithdr
       <div className="admin-mobile-cards">
         {filtered.length === 0 ? (
           <div style={{ padding: '32px', textAlign: 'center', color: 'var(--text-muted)', background: 'var(--bg-elevated)', borderRadius: '16px', border: '1px solid var(--border-subtle)' }}>
-            No withdrawal requests found.
+            {emptyStateMessage}
           </div>
         ) : (
           filtered.map((w) => {

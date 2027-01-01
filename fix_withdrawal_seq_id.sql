@@ -5,7 +5,11 @@
 ALTER TABLE public.withdrawals
 ADD COLUMN IF NOT EXISTS withdrawal_seq_id BIGINT;
 
--- 2. Deduplicate existing withdrawal_seq_id values while keeping the earliest row's ID intact,
+-- 2. Drop unique index if re-running so multi-row updates don't collide mid-statement
+DROP INDEX IF EXISTS public.idx_withdrawals_seq_id;
+DROP INDEX IF EXISTS public.idx_withdrawals_seq_id_unique;
+
+-- 3. Deduplicate existing withdrawal_seq_id values while keeping the earliest row's ID intact,
 --    and backfill any NULL / <= 0 / duplicate rows chronologically after the current max.
 WITH ranked AS (
   SELECT
